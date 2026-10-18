@@ -402,7 +402,7 @@ export interface RequestOptions {
 // `extends Readable` below, and the "Writable extends Stream" comment on stream.ts for the
 // hierarchy change that made this possible without paying for the writable side too),
 // IncomingMessage drives Readable's own storage: the whole body arrives from the reactor in one
-// shot, so it is `push()`ed in full in the constructor, and consumption goes through Readable's
+// shot, so it is `push()`ed in full when the reactor hands the request over, and consumption goes through Readable's
 // real push/read/pause/resume/destroy machinery instead of a duplicate.
 export class IncomingMessage extends Readable {
   method: string
@@ -425,7 +425,7 @@ export class IncomingMessage extends Readable {
   rawBody?: Buffer
 
   private connId_: number
-  private socket_: Socket | undefined
+  private socket_: NetSocket | undefined
   private headersMap_: { [name: string]: string } | undefined
   private rawHead_: string
   private rawHeaders_: string[] | undefined
@@ -433,28 +433,38 @@ export class IncomingMessage extends Readable {
   // listeners attached in the same synchronous turn (the common case) should drain once, not twice.
   private deliveryScheduled_: boolean
 
-  constructor(connId: number, method: string, url: string, httpVersion: string, rawHead: string, body: string) {
+  constructor(socket?: NetSocket) {
     super()
+    this.connId_ = 0
+    this.method = ''
+    this.url = ''
+    this.statusCode = undefined
+    this.httpVersion = ''
+    this.httpVersionMajor = 1
+    this.httpVersionMinor = 1
+    this.socket_ = socket
+    this.headersMap_ = undefined
+    this.rawHead_ = ''
+    this.rawHeaders_ = undefined
+    this.deliveryScheduled_ = false
+    this.complete = false
+  }
+
+  acceptFromReactor(connId: number, method: string, url: string, httpVersion: string, rawHead: string, body: string): void {
     this.connId_ = connId
     this.method = method
     this.url = url
-    this.statusCode = undefined
     // The wire form is "HTTP/1.1"; Node exposes "1.1".
     this.httpVersion = httpVersion === 'HTTP/1.0' ? '1.0' : httpVersion === 'HTTP/1.1' ? '1.1' : httpVersion
-    this.httpVersionMajor = 1
     this.httpVersionMinor = this.httpVersion === '1.0' ? 0 : 1
-    this.socket_ = undefined
-    this.headersMap_ = undefined
     this.rawHead_ = rawHead
-    this.rawHeaders_ = undefined
-    this.deliveryScheduled_ = false
     // Node's `complete` means "the parser has seen the whole message", not
     // "the app has drained it": for a body-less GET it is already true inside
     // the 'request' listener. The reactor only dispatches once the full body is
-    // in hand, so it is true from construction here too. This used to be set
-    // from a `once('end')` closure, which cost every request a boxed listener,
-    // three entry arrays, the 'newListener'/'removeListener' dispatches and a
-    // splice -- for a flag the constructor already knows.
+    // in hand, so it is true as soon as the reactor hands the request over. This
+    // used to be set from a `once('end')` closure, which cost every request a
+    // boxed listener, three entry arrays, the 'newListener'/'removeListener'
+    // dispatches and a splice -- for a flag already known here.
     this.complete = true
     if (body.length > 0) this.push(body)
     this.pushEnd()
@@ -469,11 +479,10 @@ export class IncomingMessage extends Readable {
   // assertion) -- this is why the getter's declared return type matters here, not just the
   // runtime value.
   get socket(): NetSocket {
-    let socket = this.socket_
-    if (socket === undefined) {
-      socket = connectionSocket(this.connId_)
-      this.socket_ = socket
-    }
+    const known = this.socket_
+    if (known !== undefined) return known
+    const socket = connectionSocket(this.connId_)
+    this.socket_ = socket
     return socket
   }
 
@@ -646,7 +655,7 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
   finished: boolean
 
   private connId_: number
-  private request_: Request
+  private request_: IncomingMessage
   private isHead_: boolean
   private http10_: boolean
   private keepAliveRequested_: boolean
@@ -670,13 +679,13 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
   private extraHeaderValues_: string[] | undefined
   private extraHeaderRawNames_: string[] | undefined
 
-  constructor(connId: number, isHead: boolean, keepAliveRequested: boolean, http10: boolean, request: Request) {
+  constructor(req: Request) {
     super()
-    this.connId_ = connId
-    this.request_ = request
-    this.isHead_ = isHead
-    this.http10_ = http10
-    this.keepAliveRequested_ = keepAliveRequested
+    this.connId_ = 0
+    this.request_ = req
+    this.isHead_ = req.method === 'HEAD'
+    this.http10_ = req.httpVersion === '1.0'
+    this.keepAliveRequested_ = false
     this.statusCode = 200
     this.statusMessage = ''
     this.sendDate = true
@@ -685,7 +694,7 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
     this.headWritten_ = false
     this.chunked_ = false
     this.suppressBody_ = false
-    this.keepAliveFinal_ = keepAliveRequested
+    this.keepAliveFinal_ = false
     this.firstHeaderPresent_ = false
     this.firstHeaderName_ = ''
     this.firstHeaderValue_ = ''
@@ -695,8 +704,14 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
     this.extraHeaderRawNames_ = undefined
   }
 
+  acceptFromReactor(connId: number, keepAliveRequested: boolean): void {
+    this.connId_ = connId
+    this.keepAliveRequested_ = keepAliveRequested
+    this.keepAliveFinal_ = keepAliveRequested
+  }
+
   get req(): Request {
-    return this.request_
+    return this.request_ as Request
   }
 
   get socket(): NetSocket {
@@ -817,7 +832,7 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
   }
 
   // Node-compatible surface: accepts a string, number, or array of strings.
-  setHeader(name: string, value: OutgoingHttpHeader): ServerResponse {
+  setHeader(name: string, value: OutgoingHttpHeader): this {
     if (Array.isArray(value)) {
       // Bind the narrowed array into its own `readonly string[]`-declared
       // local. The manifest deliberately carries no computed `get` recipe
@@ -835,7 +850,7 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
     return this
   }
 
-  appendHeader(name: string, value: OutgoingHttpHeader): ServerResponse {
+  appendHeader(name: string, value: OutgoingHttpHeader): this {
     if (Array.isArray(value)) {
       // Same narrowing local as setHeader above, for the same reason: `value[i]`
       // on the mixed array/primitive union has no manifest recipe.
@@ -988,7 +1003,7 @@ export class ServerResponse<Request extends IncomingMessage = IncomingMessage> e
     if (suffix.length > 0) __gea_http_body(this.connId_, suffix)
   }
 
-  writeHead(status: number, headers: OutgoingHttpHeaders = {}): ServerResponse {
+  writeHead(status: number, headers: OutgoingHttpHeaders = {}): this {
     this.statusCode = status
     if (!this.headersCommitted_ && !this.firstHeaderPresent_) {
       // Nothing was staged with `setHeader`, so there is nothing for these
@@ -1148,26 +1163,40 @@ export type ConnectionListener = (socket: NetSocket) => void
 type ServerListener = EventHandler | RequestListener | ConnectionListener
 
 /**
- * `node:http`'s server-construction options -- deliberately EMPTY.
+ * `node:http`'s server-construction options: the two this target honours.
  *
- * Node's own `ServerOptions` carries fourteen members (`maxHeaderSize`,
- * `keepAlive`, `keepAliveInitialDelay`, `insecureHTTPParser`,
- * `joinDuplicateHeaders`, `IncomingMessage`, `ServerResponse`, ...) and this
- * target honors none of them: the reactor behind `__gea_http_serve` has fixed
- * parsing, fixed keep-alive behaviour, and constructs its own
- * `IncomingMessage`/`ServerResponse`. Declaring those members and ignoring
- * them is the failure this runtime avoids everywhere else -- the program would
- * compile a setting it silently does not get. Left empty, an object literal
- * that sets one is an excess-property error at the call site, naming the
- * member: the same fail-closed answer, in the checker instead of in
- * production.
+ * `IncomingMessage` and `ServerResponse` are the classes the server
+ * constructs for each request, as in Node: a framework hands its own
+ * subclasses (`@nestjs/platform-node`'s `NodeRequest`/`NodeResponse`, Express
+ * reparents prototypes instead) so that the objects its handlers receive carry
+ * its members from construction. Either defaults to this module's class. As
+ * in Node, a request class is constructed with the connection's socket and a
+ * response class with the request; the reactor's own state is applied after
+ * construction, so a subclass constructor calling `super(socket)` or
+ * `super(req)` receives exactly what Node hands it.
+ * `typeof ServerResponse` would not: its construct signature is generic over
+ * the request, which `class R extends ServerResponse {}` does not satisfy.
+ *
+ * Node's other twelve members (`maxHeaderSize`, `keepAlive`,
+ * `keepAliveInitialDelay`, `insecureHTTPParser`, `joinDuplicateHeaders`, ...)
+ * are deliberately ABSENT: the reactor behind `__gea_http_serve` has fixed
+ * parsing and fixed keep-alive behaviour. Declaring them and ignoring them is
+ * the failure this runtime avoids everywhere else -- the program would compile
+ * a setting it silently does not get. Left out, an object literal that sets
+ * one is an excess-property error at the call site, naming the member: the
+ * same fail-closed answer, in the checker instead of in production.
  *
  * The name itself has to exist regardless of what is in it:
  * an HTTP framework's Node server adapter imports it (`ServerOptions as
  * HttpServerOptions`) to type its own `serverOptions?` field, so an absent
  * export is a `TS2614` before any option is ever set.
  */
-export interface ServerOptions {}
+export interface ServerOptions {
+  IncomingMessage?: typeof IncomingMessage
+  ServerResponse?: ServerResponseConstructor
+}
+
+type ServerResponseConstructor = new (req: IncomingMessage) => ServerResponse
 
 // `connection`/`clientError` carry `NetSocket`, not this file's own `Socket`
 // subclass: real Node types both as `net.Socket`, and `IncomingMessage.socket`
@@ -1312,7 +1341,7 @@ export class Server extends EventEmitter {
   override listenerCount(name: EventName, listener?: unknown): number {
     const base = super.listenerCount(name, listener)
     if (listener !== undefined) return base
-    if (name === 'request') return base + this.requestListeners_.length + 1
+    if (name === 'request') return base + this.requestListeners_.length + (this.requestListener_ === undefined ? 0 : 1)
     if (name === 'connection') return base + this.connectionListeners_.length
     return base
   }
@@ -1322,13 +1351,21 @@ export class Server extends EventEmitter {
   private requestOnce_: boolean[]
   private connectionListeners_: ConnectionListener[]
   private connectionOnce_: boolean[]
-  private requestListener_: RequestListener
+  private requestListener_: RequestListener | undefined
   private port_: number
+  private incomingMessageClass_: typeof IncomingMessage
+  private serverResponseClass_: ServerResponseConstructor | undefined
 
-  constructor(requestListener: RequestListener) {
+  constructor(optionsOrListener?: ServerOptions | RequestListener, requestListener?: RequestListener) {
     super()
+    let options: ServerOptions | undefined = undefined
+    let listener = requestListener
+    if (typeof optionsOrListener === 'function') listener = optionsOrListener
+    else options = optionsOrListener
     this.listening = false
-    this.requestListener_ = requestListener
+    this.requestListener_ = listener
+    this.incomingMessageClass_ = options === undefined || options.IncomingMessage === undefined ? IncomingMessage : options.IncomingMessage
+    this.serverResponseClass_ = options === undefined ? undefined : options.ServerResponse
     this.requestListeners_ = []
     this.requestOnce_ = []
     this.connectionListeners_ = []
@@ -1359,8 +1396,9 @@ export class Server extends EventEmitter {
     // Capture into locals: the dispatch closure must not capture `this` (the
     // reactor stores it by value; shared_from_this would dangle). The arrays
     // are captured by reference, so listeners registered after `listen()` are
-    // still seen. Every listener below is called through its own typed
-    // carrier -- nothing here boxes `req`, `res` or the socket.
+    // still seen.
+    const requestClass = this.incomingMessageClass_
+    const responseClass = this.serverResponseClass_
     const listener = this.requestListener_
     const extraListeners = this.requestListeners_
     const extraOnce = this.requestOnce_
@@ -1370,8 +1408,10 @@ export class Server extends EventEmitter {
       port,
       (connId: number, flags: number, method: string, url: string, httpVersion: string, rawHead: string, body: string): void => {
         const keepAlive = (flags & FLAG_KEEP_ALIVE) !== 0
-        const req = new IncomingMessage(connId, method, url, httpVersion, rawHead, body)
-        const res = new ServerResponse(connId, method === 'HEAD', keepAlive, httpVersion === 'HTTP/1.0', req)
+        const req = requestClass === IncomingMessage ? new IncomingMessage() : new requestClass(connectionSocket(connId))
+        req.acceptFromReactor(connId, method, url, httpVersion, rawHead, body)
+        const res = responseClass === undefined ? new ServerResponse(req) : new responseClass(req)
+        res.acceptFromReactor(connId, keepAlive)
         if ((flags & FLAG_FIRST_ON_CONNECTION) !== 0 && connectionListeners.length > 0) {
           // `req.socket` is built lazily (its object bridge is the cost the
           // old listener-count gate existed to avoid); read once, here, only
@@ -1387,7 +1427,7 @@ export class Server extends EventEmitter {
             onConnection(socket)
           }
         }
-        listener(req, res)
+        if (listener !== undefined) listener(req, res)
         for (let i = 0; i < extraListeners.length; i++) {
           const extra = extraListeners[i]
           if (extraOnce[i]) {
@@ -1456,9 +1496,8 @@ export function get(
 // need an adapter into a callable (there is none) and whose generic
 // fallbacks would box `req`/`res` (see `Server`'s registration methods).
 /** @gea-exact-arms */
-export function createServer(optionsOrListener: ServerOptions | RequestListener, requestListener?: RequestListener): Server {
-  if (requestListener !== undefined) return new Server(requestListener)
-  return new Server(optionsOrListener as RequestListener)
+export function createServer(optionsOrListener?: ServerOptions | RequestListener, requestListener?: RequestListener): Server {
+  return new Server(optionsOrListener, requestListener)
 }
 
 // A CommonJS-style default namespace: every member here is already a
