@@ -46,6 +46,7 @@ const server = createServer({ IncomingMessage: AppRequest, ServerResponse: AppRe
     `method ${req.method} url ${req.url ?? ''} path ${req.path}`,
     `headersSent ${res.headersSent}`,
     `plain ${plainOptions.ServerResponse === PlainResponse}`,
+    `socket ${req.socket.writable} ${req.socket.readable} ${req.socket.destroyed} ${res.socket === req.socket}`,
     `constructed ${req.constructedWith === req.socket} ${res.constructedWith === req}`
   ]
   res.sendText(lines.join('\n') + '\n')
