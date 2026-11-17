@@ -656,14 +656,22 @@ class StaticNode<Store> extends ParentNode<Store> {
     return null
   }
 
-  createParametricChild(regex: RegExp | null, staticSuffix: string | null, nodePath: string): ParametricNode<Store> {
+  createParametricChild(
+    regex: RegExp | null,
+    staticSuffix: string | null,
+    nodePath: string,
+    regexParamCount: number,
+    regexStaticLength: number
+  ): ParametricNode<Store> {
     const existing = this.getParametricChild(regex)
     if (existing) {
       existing.nodePaths.add(nodePath)
+      existing.regexParamCount = Math.max(existing.regexParamCount, regexParamCount)
+      existing.regexStaticLength = Math.max(existing.regexStaticLength, regexStaticLength)
       return existing
     }
 
-    const parametricChild = new ParametricNode<Store>(regex, staticSuffix, nodePath)
+    const parametricChild = new ParametricNode<Store>(regex, staticSuffix, nodePath, regexParamCount, regexStaticLength)
     this.parametricChildren.push(parametricChild)
     this.parametricChildren.sort((child1, child2) => {
       if (!child1.isRegex) return 1
@@ -723,13 +731,17 @@ class ParametricNode<Store> extends ParentNode<Store> {
   readonly regex: RegExp | null
   readonly staticSuffix: string | null
   readonly nodePaths: Set<string>
+  regexParamCount: number
+  regexStaticLength: number
 
-  constructor(regex: RegExp | null, staticSuffix: string | null, nodePath: string) {
+  constructor(regex: RegExp | null, staticSuffix: string | null, nodePath: string, regexParamCount: number, regexStaticLength: number) {
     super()
     this.isRegex = regex !== null
     this.regex = regex
     this.staticSuffix = staticSuffix
     this.nodePaths = new Set([nodePath])
+    this.regexParamCount = regexParamCount
+    this.regexStaticLength = regexStaticLength
   }
 
   getNextNode(path: string, pathIndex: number, _nodeStack: BrotherState<Store>[], _paramsCount: number): TreeNode<Store> | null {
@@ -835,11 +847,13 @@ const escapeRegExp = (text: string): string => {
 }
 
 const getPathFromAbsoluteUrl = (url: string): string | null => {
+  if (url === '*') return url
+
   const schemeEnd = url.indexOf('://')
-  if (schemeEnd === -1) return url
+  if (schemeEnd === -1) return null
 
   const scheme = url.slice(0, schemeEnd).toLowerCase()
-  if (scheme !== 'http' && scheme !== 'https') return url
+  if (scheme !== 'http' && scheme !== 'https') return null
 
   const authorityStart = schemeEnd + 3
   let authorityEnd = url.length
@@ -1053,6 +1067,8 @@ export class Router<Store> {
         let backtrack = ''
         const regexps: string[] = []
         let nodePatternParts = ''
+        let nodeParamCount = 0
+        let nodeStaticLength = 0
 
         let lastParamStartIndex = i + 1
         for (let j = lastParamStartIndex; ; j++) {
@@ -1065,6 +1081,7 @@ export class Router<Store> {
           if (isRegexParam || isStaticPart || isEndOfNode) {
             const paramName = pattern.slice(lastParamStartIndex, j)
             params.push(paramName)
+            nodeParamCount++
 
             isRegexNode = isRegexNode || isRegexParam || isStaticPart
 
@@ -1100,6 +1117,7 @@ export class Router<Store> {
               staticPart = staticPart.replaceAll('%', '%25')
               backtrack = escapeRegExp(staticPart)
               regexps.push(backtrack)
+              nodeStaticLength += staticPart.length
             }
 
             lastParamStartIndex = j + 1
@@ -1114,7 +1132,7 @@ export class Router<Store> {
 
               const regex = isRegexNode ? new RegExp('^' + regexps.join('') + '$') : null
               if (!(currentNode instanceof StaticNode)) throw new AssertionError('Parametric node must follow a static node')
-              currentNode = currentNode.createParametricChild(regex, staticPart || null, nodePath)
+              currentNode = currentNode.createParametricChild(regex, staticPart || null, nodePath, nodeParamCount, nodeStaticLength)
               parentNodePathIndex = i + 1
               break
             }
@@ -1178,6 +1196,9 @@ export class Router<Store> {
   findRoute(method: HTTPMethod, path: string, constraints: Constraints = {}): FindRouteResult<Store> | null {
     const tree = this.trees.get(method)
     if (tree === undefined) return null
+
+    if (this.ignoreDuplicateSlashes) path = removeDuplicateSlashes(path)
+    if (this.ignoreTrailingSlash) path = trimLastSlash(path)
 
     let pattern = path
     let currentNode: ParentNode<Store> | null = tree
@@ -1461,7 +1482,9 @@ export class Router<Store> {
         if (shouldDecodeParam) param = safeDecodeURIComponent(param)
 
         if (currentNode.regex !== null) {
-          const matchedParameters = currentNode.regex.exec(param)
+          const withinBound = param.length <= currentNode.regexParamCount * maxParamLength + currentNode.regexStaticLength
+          if (!withinBound) maxParamLengthExceeded = true
+          const matchedParameters = withinBound ? currentNode.regex.exec(param) : null
           if (matchedParameters === null) {
             const brotherNodeState = brothersNodesStack.pop()
             if (brotherNodeState === undefined) {

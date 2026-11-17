@@ -835,6 +835,32 @@ export async function run({ shim, original, assert }) {
     router.get('/a/', handlerB)
     return [normRoute(router.findRoute('GET', '/*')), router.hasRoute('GET', '/*'), router.findRoute('GET', '/a/*'), router.hasRoute('GET', '/a/*'), router.findRoute('POST', '/*')]
   })
+  both('a regex segment longer than its parameters and static parts can hold is over maxParamLength unrun', (factory) => {
+    const router = factory({ maxParamLength: 3, onMaxParamLength: function tooLong() {} })
+    router.on('GET', '/f/:a-:b', handlerA)
+    router.on('GET', '/n/:id(^\\d+).png', handlerB)
+    return ['/f/' + 'x'.repeat(20), '/f/ab-cd', '/f/abc-def', '/f/abcd-e', '/n/123.png', '/n/' + 'x'.repeat(8), '/n/1234.png'].map((path) =>
+      normResult(router.find('GET', path))
+    )
+  })
+  both('findRoute and hasRoute normalize the path as on() does', (factory) => {
+    const router = factory({ ignoreDuplicateSlashes: true, ignoreTrailingSlash: true })
+    router.on('GET', '/a/b', handlerA)
+    router.on('GET', '/p/:id', handlerB)
+    return ['//a//b/', '/a/b/', '/a//b', '//p//:id/', '/p/:id/'].map((path) => [normRoute(router.findRoute('GET', path)), router.hasRoute('GET', path)])
+  })
+  both('a path without a leading slash is the asterisk form or an absolute URL', (factory) => {
+    const router = factory()
+    router.on('GET', '/admin', handlerA)
+    router.on('OPTIONS', '*', handlerB)
+    return [
+      ['GET', '*admin'],
+      ['GET', 'admin'],
+      ['GET', 'http://h/admin'],
+      ['OPTIONS', '*'],
+      ['GET', 'x://h/admin']
+    ].map(([method, path]) => normResult(router.find(method, path)))
+  })
   const hostStorage = shim.HostStorage ? new shim.HostStorage() : null
   assert.ok(hostStorage, 'HostStorage is exported')
   hostStorage.set(/^h\d+$/, 1)
