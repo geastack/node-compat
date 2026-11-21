@@ -14,6 +14,8 @@ declare function __gea_node_fs_access(path: string, mode: number): boolean
 /** @gea-host-inert */
 declare function __gea_node_fs_read_file(path: string): Buffer
 /** @gea-host-inert */
+declare function __gea_node_fs_read_file_range(path: string, start: number, length: number, positioned: boolean): Buffer
+/** @gea-host-inert */
 declare function __gea_node_fs_stat(path: string, followSymlinks: boolean): number
 /** @gea-host-inert */
 declare function __gea_node_fs_stat_field(field: number): number
@@ -313,21 +315,62 @@ export interface ReadStreamOptions {
 // constructor before anyone is listening.
 //
 // What is NOT real: there is no fd-based chunked read syscall bound on this
-// target (see `statSync` above), only a whole-file `__gea_node_fs_read_file`.
-// So this reads the entire file synchronously up front and hands it to
-// `Readable` as a single push -- correct bytes, not incremental disk I/O. A
-// large file is fully materialized in memory even when only a small byte
-// range is requested.
+// target (see `statSync` above). A stream with `start` reads only that byte
+// range at its offset (`__gea_node_fs_read_file_range`); one with only `end`
+// reads that many bytes sequentially, as Node does, so FIFOs and /proc files a
+// positioned read cannot serve still work; one with neither reads the whole
+// file (`__gea_node_fs_read_file`). Either way the bytes are read
+// synchronously up front and handed to `Readable` as a single push -- correct
+// bytes, not incremental disk I/O.
+interface StreamOptionError extends RangeError {
+  code: string
+}
+
+function addNumericalSeparator(value: string): string {
+  const start = value.startsWith('-') ? 1 : 0
+  let grouped = ''
+  let index = value.length
+  for (; index >= start + 4; index -= 3) grouped = `_${value.slice(index - 3, index)}${grouped}`
+  return `${value.slice(0, index)}${grouped}`
+}
+
+function streamPositionOutOfRange(name: string, range: string, received: number): StreamOptionError {
+  const text = Number.isInteger(received) && Math.abs(received) > 2 ** 32 ? addNumericalSeparator(String(received)) : String(received)
+  const error = new RangeError(`The value of "${name}" is out of range. It must be ${range}. Received ${text}`) as StreamOptionError
+  error.code = 'ERR_OUT_OF_RANGE'
+  return error
+}
+
+function validateStreamPosition(value: number, name: string): void {
+  if (!Number.isInteger(value)) throw streamPositionOutOfRange(name, 'an integer', value)
+  if (value < 0 || value > Number.MAX_SAFE_INTEGER) throw streamPositionOutOfRange(name, '>= 0 && <= 9007199254740991', value)
+}
+
 export class ReadStream extends Readable {
   constructor(path: string | URL, options: ReadStreamOptions = {}) {
     super(options.highWaterMark === undefined ? {} : { highWaterMark: options.highWaterMark })
+    if (options.start !== undefined) validateStreamPosition(options.start, 'start')
+    if (options.end !== undefined && options.end !== Infinity) {
+      validateStreamPosition(options.end, 'end')
+      if (options.start !== undefined && options.start > options.end) {
+        throw streamPositionOutOfRange('start', `<= "end" (here: ${options.end})`, options.start)
+      }
+    }
     if (options.encoding !== undefined) this.setEncoding(options.encoding)
     const filename = filePath(path)
     try {
-      const bytes = __gea_node_fs_read_file(filename)
       const start = options.start ?? 0
-      const end = options.end === undefined ? bytes.length - 1 : options.end
-      this.push(bytes.subarray(start, end + 1))
+      const end = options.end
+      const bytes =
+        options.start === undefined && end === undefined
+          ? __gea_node_fs_read_file(filename)
+          : __gea_node_fs_read_file_range(
+              filename,
+              start,
+              end === undefined ? Infinity : end - start + 1,
+              options.start !== undefined
+            )
+      this.push(bytes)
       this.push(null)
     } catch (error) {
       // A block body: `destroy` returns the stream, and an expression body made
