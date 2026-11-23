@@ -11,7 +11,7 @@
 // EventEmitter state, the header block parsed into an array and then an
 // object and then a `Headers`, the response body awaited through a Promise
 // and re-framed -- and the request reaches the program as the reactor's own
-// dispatch anyway (`__gea_http_serve`), with the method, the URL, the raw
+// dispatch anyway (`__gea_http_listen`), with the method, the URL, the raw
 // header block and the body bytes already separated. So this goes from that
 // dispatch to a `Request` (`Request.fromWire`: nothing copied, headers parsed
 // only if read) and from the `Response` to one wire write. What the framework
@@ -20,7 +20,7 @@
 // Same-tree measurement, one worker, `/json`: 13.3k rps through the compiled
 // package against 26.0k through this shape (the adapter bridge test app,
 // 2026-09-18).
-import { statusText } from './http'
+import { listenError, statusText } from './http'
 import { Buffer } from './buffer-types'
 
 // The same contracts `http.ts` states for these five, for the same reasons
@@ -31,10 +31,11 @@ import { Buffer } from './buffer-types'
 // dispatch closure reaches, `Object` included, and refuses the framework's own
 // `Object.keys`.
 /** @gea-host-no-property-writes */
-declare function __gea_http_serve(
+declare function __gea_http_listen(
   port: number,
+  onListening: (listener: number) => void,
   onRequest: (connId: number, flags: number, method: string, url: string, httpVersion: string, rawHead: string, body: string) => void
-): void
+): number
 /** @gea-host-inert */
 declare function __gea_http_write(connId: number, data: string): void
 /** @gea-host-inert */
@@ -52,7 +53,7 @@ declare function __gea_http_done(connId: number, keepAlive: boolean): void
 /** @gea-host-inert */
 declare function __gea_http_date(): string
 /** @gea-host-no-property-writes */
-declare function __gea_http_stop(): void
+declare function __gea_http_stop(listener: number): void
 
 // Mirrors the reactor's dispatch flags (`http.ts` declares the same two).
 const FLAG_KEEP_ALIVE = 1
@@ -160,7 +161,7 @@ function respondFailure(connId: number, error: unknown): void {
 
 // The reactor's per-request work, as a declared function the dispatch closure
 // calls rather than a body it carries. The closure handed to
-// `__gea_http_serve` is an argument to an untagged host native, and the
+// `__gea_http_listen` is an argument to an untagged host native, and the
 // host-mutation census stamps `every` key onto each intrinsic object such an
 // argument can reach; a closure that itself read `Request` or `Promise` (both
 // properties of the global object) reached the global object, and with it
@@ -195,13 +196,22 @@ function dispatch(fetch: FetchCallback, connId: number, flags: number, method: s
 export const serve = (options: Options, listeningListener?: (info: AddressInfo) => void): ServerType => {
   const fetch = options.fetch
   const port = options.port ?? 3000
-  __gea_http_serve(port, (connId: number, flags: number, method: string, url: string, _httpVersion: string, rawHead: string, body: string): void => {
-    dispatch(fetch, connId, flags, method, url, rawHead, body)
-  })
-  if (listeningListener !== undefined) listeningListener({ address: '0.0.0.0', family: 'IPv4', port })
+  let listener = 0
+  const failure = __gea_http_listen(
+    port,
+    (bound: number): void => {
+      listener = bound
+      if (listeningListener !== undefined) listeningListener({ address: '0.0.0.0', family: 'IPv4', port })
+    },
+    (connId: number, flags: number, method: string, url: string, _httpVersion: string, rawHead: string, body: string): void => {
+      dispatch(fetch, connId, flags, method, url, rawHead, body)
+    }
+  )
+  if (failure !== 0) console.error(`gea-node: failed to bind port ${port}: ${listenError(failure, '::', port).message}`)
   return {
     close(callback?: (error?: Error) => void): void {
-      __gea_http_stop()
+      __gea_http_stop(listener)
+      listener = 0
       if (callback !== undefined) callback()
     }
   }
