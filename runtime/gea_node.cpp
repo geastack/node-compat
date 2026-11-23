@@ -2956,10 +2956,17 @@ inline void invalidateConnectionCache(std::uint64_t id) {
   }
 }
 
-// server.close() hook — set by serve() for the active listener.
-inline std::function<void()> &listenerCloser() {
-  static std::function<void()> fn;
-  return fn;
+// server.close() hooks, one per bound listener, keyed by the id serve() hands
+// that listener's onListening. A failed bind registers nothing, so closing the
+// server that failed cannot reach another server's listener.
+inline std::unordered_map<std::uint64_t, std::function<void()>> &listenerClosers() {
+  static std::unordered_map<std::uint64_t, std::function<void()>> closers;
+  return closers;
+}
+
+inline std::uint64_t nextListenerId() {
+  static std::uint64_t last = 0;
+  return ++last;
 }
 
 // RFC 7231 IMF-fixdate for the Date response header, cached per second.
@@ -3714,8 +3721,8 @@ inline std::string makeResponse(const char *contentType, const std::string &body
 // nothing is shared afterwards, so the runtime's single-thread assumptions
 // (pool allocator free lists, microtask queue, boxed values) hold per
 // process exactly as they do today. The parent serves as worker 0.
-template <typename Responder>
-inline void serve(int port, Responder responder) {
+template <typename Responder, typename OnListening>
+inline int serve(int port, Responder responder, OnListening onListening) {
   platform::ensureSockets();
   int workers = 1;
   if (const char *env = std::getenv("GEA_WORKERS")) {
@@ -3732,10 +3739,7 @@ inline void serve(int port, Responder responder) {
   }
   auto owned = std::make_unique<HttpServer<Responder>>(loop, port, std::move(responder));
   HttpServer<Responder> &server = *owned;
-  if (!server.valid()) {
-    std::fprintf(stderr, "gea-node: failed to bind port %d: %s\n", port, platform::errorText(errno));
-    return;
-  }
+  if (!server.valid()) return errno == 0 ? EADDRNOTAVAIL : errno;
   if (isParent) {
     // Formatted first and written once: an unbuffered stream would otherwise
     // reach the file in pieces, interleaved with every other process writing
@@ -3755,13 +3759,24 @@ inline void serve(int port, Responder responder) {
     // and the pending-work pump after the program's entry serves it.
     HttpServer<Responder> *raw = owned.get();
     loop.adopt(std::move(owned));
-    listenerCloser() = [&loop, raw]() { loop.close(raw); };
-    return;
+    const std::uint64_t id = nextListenerId();
+    listenerClosers()[id] = [&loop, raw]() { loop.close(raw); };
+    onListening(static_cast<double>(id));
+    return 0;
   }
   loop.addBorrowed(&server);
-  listenerCloser() = [&loop, &server]() { loop.close(&server); };
+  const std::uint64_t id = nextListenerId();
+  listenerClosers()[id] = [&loop, &server]() { loop.close(&server); };
+  onListening(static_cast<double>(id));
   loop.run();
-  listenerCloser() = nullptr;
+  listenerClosers().erase(id);
+  return 0;
+}
+
+template <typename Responder>
+inline void serve(int port, Responder responder) {
+  const int error = serve(port, std::move(responder), [](double) {});
+  if (error != 0) std::fprintf(stderr, "gea-node: failed to bind port %d: %s\n", port, platform::errorText(error));
 }
 
 // OS byte operations use one native byte vector internally. Each compiler's
@@ -4076,6 +4091,16 @@ inline void __gea_http_serve(double port, OnRequest &&onRequest) {
   gea::node::serve(static_cast<int>(port), std::forward<OnRequest>(onRequest));
 }
 
+// `__gea_http_serve` for `http.Server.listen`: `onListening` runs once the
+// socket is bound, with the listener id `__gea_http_stop` closes, and the
+// result is the bind failure in libuv's numbering (0 once a bound server's
+// loop has drained), which TypeScript emits as the server's 'error'.
+template <typename OnListening, typename OnRequest>
+inline double __gea_http_listen(double port, OnListening &&onListening, OnRequest &&onRequest) {
+  const int error = gea::node::serve(static_cast<int>(port), std::forward<OnRequest>(onRequest), std::forward<OnListening>(onListening));
+  return static_cast<double>(error == 0 ? 0 : gea::node::platform::uvErrorNumber(error));
+}
+
 // There is no `gea_cpp_value` fallback: the dispatch arrow is emitted as a
 // typed lambda, which the template above takes directly. A program that somehow
 // reached this boundary boxed fails to compile rather than silently boxing
@@ -4201,8 +4226,13 @@ inline const std::string &__gea_http_date() { return gea::node::cachedHttpDate()
 
 inline double __gea_http_date_second() { return static_cast<double>(gea::node::cachedHttpDateSecond()); }
 
-inline void __gea_http_stop() {
-  if (gea::node::listenerCloser()) gea::node::listenerCloser()();
+inline void __gea_http_stop(double listener) {
+  auto &closers = gea::node::listenerClosers();
+  const auto found = closers.find(static_cast<std::uint64_t>(listener));
+  if (found == closers.end()) return;
+  const std::function<void()> close = std::move(found->second);
+  closers.erase(found);
+  close();
 }
 
 // Real delayed timers (plugin maps global setTimeout/setInterval/clearTimeout/
