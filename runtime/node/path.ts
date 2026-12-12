@@ -142,9 +142,7 @@ function posixResolveAll(paths: string[]): string {
   for (let i = paths.length - 1; i >= -1 && !resolvedAbsolute; i -= 1) {
     const path = i >= 0 ? paths[i] : posixCwd()
     if (path!.length === 0) continue
-    // Joined from an array: a template that prepends to the variable it assigns
-    // is built in place by the compiler and loses the old value.
-    resolvedPath = [path, resolvedPath].join('/')
+    resolvedPath = `${path}/${resolvedPath}`
     resolvedAbsolute = path!.charCodeAt(0) === FORWARD_SLASH
   }
   resolvedPath = normalizeString(resolvedPath, !resolvedAbsolute)
@@ -603,9 +601,7 @@ function win32ResolveAll(paths: string[]): string {
     if (resolvedAbsolute) {
       if (resolvedDevice.length > 0) break
     } else {
-      // Joined from an array: a template that prepends to the variable it assigns
-      // is built in place by the compiler and loses the old value.
-      resolvedTail = [path.slice(rootEnd), resolvedTail].join('\\')
+      resolvedTail = `${path.slice(rootEnd)}\\${resolvedTail}`
       resolvedAbsolute = isAbsolute
       if (isAbsolute && resolvedDevice.length > 0) break
     }

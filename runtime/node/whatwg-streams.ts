@@ -367,7 +367,7 @@ class ReadableStream<R = Uint8Array> {
   readInternal(): Promise<ReadableStreamReadResult<R>> {
     if (this.queue_.length > 0) {
       const value = this.queue_.shift() as R
-      return Promise.resolve({ done: false, value })
+      return new Promise<ReadableStreamReadResult<R>>((resolve) => resolve({ done: false, value }))
     }
     if (this.state_ === 'closed') return Promise.resolve({ done: true, value: undefined })
     if (this.state_ === 'errored') return Promise.reject(this.error_)
@@ -376,7 +376,7 @@ class ReadableStream<R = Uint8Array> {
       pull(new ReadableStreamDefaultController<R>(this))
       if (this.queue_.length > 0) {
         const value = this.queue_.shift() as R
-        return Promise.resolve({ done: false, value })
+        return new Promise<ReadableStreamReadResult<R>>((resolve) => resolve({ done: false, value }))
       }
       if (this.state_ === 'closed') return Promise.resolve({ done: true, value: undefined })
       // A pull that fails errors the stream before any read is waiting on it.
@@ -549,7 +549,7 @@ class ReadableStreamDefaultReader<R = Uint8Array> {
     if (this.stream_ === null) return Promise.reject(new TypeError('Reader has no stream'))
     const pending = this.stream_.readInternal()
     if (view === undefined || view === null) return pending
-    return pending.then((result) => {
+    return pending.then((result): ReadableStreamReadResult<R> => {
       if (result.done) return result
       // The spec's byte precondition, asserted on the value rather than on
       // the stream: a BYOB read of a non-byte stream fails here, loudly,

@@ -61,13 +61,9 @@ export function pathToFileURL(path: string): URL {
       const rest = slash < 0 ? '/' : resolved.slice(slash)
       return new URL(`file://${host}${encodePathChars(rest)}`)
     }
-    // Joined from an array: a template that prepends to the variable it assigns
-    // is built in place by the compiler and loses the old value.
-    if (!/^[A-Za-z]:\//.test(resolved)) resolved = [process.cwd().replace(/\\/g, '/'), resolved].join('/')
+    if (!/^[A-Za-z]:\//.test(resolved)) resolved = `${process.cwd().replace(/\\/g, '/')}/${resolved}`
     return new URL(`file:///${encodePathChars(resolved)}`)
   }
-  // Joined from an array: a template that prepends to the variable it assigns
-  // is built in place by the compiler and loses the old value.
-  if (!resolved.startsWith('/')) resolved = [process.cwd(), resolved].join('/')
+  if (!resolved.startsWith('/')) resolved = `${process.cwd()}/${resolved}`
   return new URL(`file://${encodePathChars(resolved)}`)
 }
