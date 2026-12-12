@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
-import { brotliPrefix } from './native-libraries.mjs'
+import { brotliPrefix, sanitizedRunEnv } from './native-libraries.mjs'
 import { compilerRuntimeInclude } from './resolve-compiler.mjs'
 
 const root = resolve(import.meta.dirname, '..')
@@ -67,7 +67,7 @@ execFileSync(
   ['-std=c++20', '-fsanitize=undefined,address', `-I${compilerRuntimeInclude()}`, `-I${resolve(root, 'runtime/node')}`, '-x', 'c++', '-', ...brotliFlags, '-o', executable],
   { input: code, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }
 )
-const lines = execFileSync(executable, { encoding: 'utf8', timeout: 60000, maxBuffer: 256 * 1024 * 1024 })
+const lines = execFileSync(executable, { encoding: 'utf8', timeout: 60000, maxBuffer: 256 * 1024 * 1024, env: sanitizedRunEnv() })
   .trimEnd()
   .split(/\r?\n/)
 let at = 0

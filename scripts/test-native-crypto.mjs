@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sanitizeFlag, sanitizedRunEnv } from './native-libraries.mjs'
 import { createHash, createHmac, pbkdf2Sync } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
@@ -82,7 +83,7 @@ execFileSync(
   process.env.CXX ?? 'clang++',
   [
     '-std=c++20',
-    '-fsanitize=undefined',
+    sanitizeFlag(['undefined']),
     `-I${compilerRuntimeInclude()}`,
     `-I${resolve(root, 'runtime/node')}`,
     '-x',
@@ -94,5 +95,5 @@ execFileSync(
   ],
   { input: code, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }
 )
-assert.deepEqual(execFileSync(executable, { encoding: 'utf8', timeout: 30000 }).trimEnd().split(/\r?\n/), expected)
+assert.deepEqual(execFileSync(executable, { encoding: 'utf8', timeout: 30000, env: sanitizedRunEnv() }).trimEnd().split(/\r?\n/), expected)
 console.log(`NATIVE_CRYPTO_OK:${expected.length}`)

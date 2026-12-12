@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sanitizedRunEnv } from './native-libraries.mjs'
 import { deflateRawSync, deflateSync, gunzipSync, gzipSync, inflateRawSync, inflateSync } from 'node:zlib'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -96,7 +97,7 @@ execFileSync(
   ],
   { input: code, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 }
 )
-const lines = execFileSync(executable, { encoding: 'utf8', timeout: 60000, maxBuffer: 256 * 1024 * 1024 })
+const lines = execFileSync(executable, { encoding: 'utf8', timeout: 60000, maxBuffer: 256 * 1024 * 1024, env: sanitizedRunEnv() })
   .trimEnd()
   .split(/\r?\n/)
 let at = 0

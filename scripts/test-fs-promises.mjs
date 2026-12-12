@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { accessSync, readFileSync } from 'node:fs'
+import { accessSync, readFileSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { stripTypeScriptTypes } from 'node:module'
 import vm from 'node:vm'
@@ -70,7 +70,10 @@ const context = vm.createContext({
   URL, Buffer, queueMicrotask, TextEncoder, TextDecoder, console, setTimeout, clearTimeout, process,
   __gea_node_fs_access(path, mode) { try { accessSync(path, mode); return true } catch { return false } },
   __gea_node_fs_read_file: readFileSync,
-  __gea_node_platform: () => process.platform
+  __gea_node_platform: () => process.platform,
+  // realpathSync is a host handle when compiled; node's own stands in for it.
+  __gea_node_fs_install_realpath() {},
+  __gea_node_fs_realpath_sync: () => realpathSync
 })
 const fs = vm.runInContext(`${code}\nnodeFsPromises`, context)
 const file = fileURLToPath(modulePath)

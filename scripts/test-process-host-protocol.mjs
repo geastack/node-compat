@@ -24,7 +24,7 @@ test('Process host metadata claims a finite, receiverless Process@1 protocol', (
     declarationName: 'process',
     declarationFileName: resolve(root, 'runtime/node/node-globals.ts')
   })
-  for (const member of ['env', 'nextTick', 'hrtime', 'on', 'removeListener', 'getBuiltinModule'])
+  for (const member of ['env', 'nextTick', 'hrtime', 'on', 'removeListener', 'getBuiltinModule', 'platform'])
     assert.ok(capabilities.hostMembers.has(`gea::node::Process.${member}`))
   assert.equal(capabilities.hostMembers.get('gea::node::Process.getBuiltinModule')?.result, 'dynamic')
   assert.equal(capabilities.commonJsBuiltinModules.get('node:diagnostics_channel'), 'diagnostics_channel')
@@ -43,9 +43,13 @@ test('Process host metadata claims a finite, receiverless Process@1 protocol', (
   // These declarations are not runtime promises.  In particular, a throwing
   // facade must never turn into a claimed host member just because Node types
   // mention it.
-  for (const member of ['emitWarning', 'once', 'platform', 'version'])
+  for (const member of ['emitWarning', 'once', 'version'])
     assert.equal(capabilities.hostMembers.has(`gea::node::Process.${member}`), false)
-  assert.equal(capabilities.hostMembers.has('gea::node::ProcessWriteStream.write'), false)
+  assert.deepEqual(capabilities.hostMembers.get('gea::node::ProcessWriteStream.write'), {
+    kind: 'method',
+    arity: 1,
+    emit: 'gea::node::process::write_stream({receiver}, {arg0})'
+  })
   assert.equal(capabilities.hostMembers.has('gea::node::Process.kill'), false)
   assert.deepEqual(capabilities.hostInvocations.get('gea::node::ProcessHrTime.call'), {
     emit: 'gea::node::process::hrtime()',
