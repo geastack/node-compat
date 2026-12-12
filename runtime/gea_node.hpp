@@ -29,6 +29,17 @@
 #include <cstdio>
 #include <algorithm>
 #include <array>
+#include <chrono>
+#if defined(_WIN32)
+#include "gea_node_windows.hpp"
+#include <psapi.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#endif
+#endif
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -77,6 +88,18 @@ struct ProcessWriteStream {
   int fd;
 };
 struct ProcessHrTime {};
+// `process.memoryUsage()` and `process.cpuUsage()` results, by field name.
+struct MemoryUsage {
+  double rss = 0;
+  double heapTotal = 0;
+  double heapUsed = 0;
+  double external = 0;
+  double arrayBuffers = 0;
+};
+struct CpuUsage {
+  double user = 0;
+  double system = 0;
+};
 
 namespace process {
 
@@ -138,6 +161,96 @@ inline gea::Ref<gea::ArrayObject<std::string>> exec_argv() {
 }
 
 inline gea::Value get_builtin_module(const std::string& name) { return gea::commonjs::getBuiltinModule(name); }
+
+// `process.stdout.write(text)` / `process.stderr.write(text)`: the bytes, then
+// a flush, so output interleaves with the other stream the way node's
+// synchronous terminal writes do.
+inline bool write_stream(const ProcessWriteStream &stream, const std::string &data) {
+  std::FILE *file = stream.fd == 2 ? stderr : stdout;
+  if (!data.empty()) (void)std::fwrite(data.data(), 1, data.size(), file);
+  (void)std::fflush(file);
+  return true;
+}
+
+inline std::string platform_name() {
+#if defined(_WIN32)
+  return "win32";
+#elif defined(__APPLE__)
+  return "darwin";
+#elif defined(__linux__)
+  return "linux";
+#else
+  return gea::node::platform::systemName();
+#endif
+}
+
+// Seconds since the process started, as `process.uptime()` answers.
+inline const std::chrono::steady_clock::time_point &start_time() {
+  static const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+  return started;
+}
+inline double uptime() {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - start_time()).count();
+}
+
+// The resident set size. A native process has no garbage-collected heap of
+// its own to report, so the heap fields state the same resident memory --
+// the number a caller reading `heapUsed` for progress actually wants.
+inline MemoryUsage memory_usage() {
+  MemoryUsage usage;
+#if defined(_WIN32)
+  PROCESS_MEMORY_COUNTERS counters{};
+  if (::K32GetProcessMemoryInfo(::GetCurrentProcess(), &counters, sizeof counters)) usage.rss = static_cast<double>(counters.WorkingSetSize);
+#elif defined(__APPLE__)
+  mach_task_basic_info_data_t info{};
+  mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+  if (::task_info(::mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS)
+    usage.rss = static_cast<double>(info.resident_size);
+#elif defined(__linux__)
+  // statm's second field: resident pages now (getrusage only has the peak).
+  if (std::FILE *statm = std::fopen("/proc/self/statm", "r")) {
+    unsigned long long size = 0, resident = 0;
+    if (std::fscanf(statm, "%llu %llu", &size, &resident) == 2)
+      usage.rss = static_cast<double>(resident) * static_cast<double>(::sysconf(_SC_PAGESIZE));
+    std::fclose(statm);
+  }
+#else
+  // No portable current-RSS query: the peak is the closest answer.
+  struct rusage self {};
+  if (::getrusage(RUSAGE_SELF, &self) == 0) usage.rss = static_cast<double>(self.ru_maxrss) * 1024.0;
+#endif
+  usage.heapTotal = usage.rss;
+  usage.heapUsed = usage.rss;
+  return usage;
+}
+
+// User and system CPU time in microseconds, optionally since `previous`.
+inline CpuUsage cpu_usage() {
+  CpuUsage usage;
+#if defined(_WIN32)
+  FILETIME created{}, exited{}, kernel{}, user{};
+  if (::GetProcessTimes(::GetCurrentProcess(), &created, &exited, &kernel, &user)) {
+    const auto micros = [](const FILETIME &time) {
+      return static_cast<double>((static_cast<unsigned long long>(time.dwHighDateTime) << 32) | time.dwLowDateTime) / 10.0;
+    };
+    usage.user = micros(user);
+    usage.system = micros(kernel);
+  }
+#else
+  struct rusage self {};
+  if (::getrusage(RUSAGE_SELF, &self) == 0) {
+    usage.user = static_cast<double>(self.ru_utime.tv_sec) * 1e6 + static_cast<double>(self.ru_utime.tv_usec);
+    usage.system = static_cast<double>(self.ru_stime.tv_sec) * 1e6 + static_cast<double>(self.ru_stime.tv_usec);
+  }
+#endif
+  return usage;
+}
+inline CpuUsage cpu_usage(const CpuUsage &previous) {
+  CpuUsage usage = cpu_usage();
+  usage.user -= previous.user;
+  usage.system -= previous.system;
+  return usage;
+}
 
 inline std::string cwd() {
   std::string path;
@@ -257,8 +370,99 @@ inline int default_exit_status() {
   platform::exitImmediately(status);
 }
 [[noreturn]] inline void exit() { exit(static_cast<double>(default_exit_status())); }
+// `process.exit(code?: number)` forwarding an optional argument. An argument
+// that is PASSED but undefined is not `exit()`: node's `exit` assigns
+// `process.exitCode = code` whenever `arguments.length !== 0`, so an explicit
+// `undefined` clears a previously set `exitCode` and the status is 0
+// (`process.exitCode = 7; process.exit(undefined)` ends with 0, while
+// `process.exit()` ends with 7).
+[[noreturn]] inline void exit(gea::Undefined) {
+  set_exit_code(gea::Undefined{});
+  exit(0.0);
+}
+[[noreturn]] inline void exit(const gea::Optional<double>& code) {
+  if (code.has_value()) exit(*code);
+  exit(gea::Undefined{});
+}
 
 }  // namespace process
+
+// `createRequire(...)`'s handle (`NodeJS.Require`). It holds only the
+// directory resolution starts from: node's resolution algorithm is the
+// TypeScript in `runtime/node/module.ts`, which installs itself here once when
+// that module initializes -- before any program code can hold a handle, since
+// the handle is only minted by that same module's `createRequire`.
+struct ModuleRequire {
+  std::string directory;
+  // A `NodeJS.Require | null` cell holds a default-constructed handle for
+  // `null` and tests presence through `bool`; only `make_require` mints one.
+  bool present = false;
+  explicit operator bool() const { return present; }
+};
+
+namespace module {
+
+inline std::function<std::string(std::string, std::string)>& require_resolver() {
+  static std::function<std::string(std::string, std::string)> value;
+  return value;
+}
+inline std::function<void(std::string)>& require_loader() {
+  static std::function<void(std::string)> value;
+  return value;
+}
+
+template <typename Resolver, typename Loader>
+inline void install_require(const Resolver& resolver, const Loader& loader) {
+  require_resolver() = [resolver](std::string directory, std::string specifier) -> std::string {
+    return resolver(std::move(directory), std::move(specifier));
+  };
+  require_loader() = [loader](std::string specifier) { loader(std::move(specifier)); };
+}
+
+inline ModuleRequire make_require(std::string directory) { return ModuleRequire{std::move(directory), true}; }
+
+inline std::string require_resolve(const ModuleRequire& require, std::string specifier) {
+  return require_resolver()(require.directory, std::move(specifier));
+}
+
+// Calling the handle: the installed loader throws node-compat's
+// not-implemented error (there is no JavaScript module loader to hand a module
+// to), so the value after it is never observed.
+inline gea::Value require_call(std::string specifier) {
+  require_loader()(std::move(specifier));
+  return gea::Value();
+}
+
+}  // namespace module
+
+// `node:fs`'s `realpathSync` (`RealpathSync`), callable and carrying
+// `.native`. Stateless: both calls are the TypeScript in `runtime/node/fs.ts`,
+// which installs itself here when that module initializes -- before any
+// program code can hold the handle, since only that module mints it.
+struct FsRealpathSync {
+  bool present = false;
+  explicit operator bool() const { return present; }
+};
+
+namespace fs {
+
+inline std::function<std::string(std::string)>& realpath_resolver() {
+  static std::function<std::string(std::string)> value;
+  return value;
+}
+
+template <typename Resolver>
+inline void install_realpath(const Resolver& resolver) {
+  realpath_resolver() = [resolver](std::string path) -> std::string { return resolver(std::move(path)); };
+}
+
+inline FsRealpathSync make_realpath_sync() { return FsRealpathSync{true}; }
+
+inline std::string realpath_call(std::string path) { return realpath_resolver()(std::move(path)); }
+
+inline std::string realpath_native(const FsRealpathSync&, std::string path) { return realpath_resolver()(std::move(path)); }
+
+}  // namespace fs
 }  // namespace gea::node
 
 // `node:process`'s module-level `exit()` asks this for `exitCode ?? 0`.

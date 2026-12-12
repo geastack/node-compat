@@ -556,7 +556,7 @@ class ReadableStreamDefaultReader<R = Uint8Array> {
       // instead of being reinterpreted silently at the class level.
       const source = result.value as unknown as Uint8Array
       const length = Math.min(view.length ?? 0, source.length ?? 0)
-      for (let index = 0; index < length; index++) view[index] = source[index]
+      for (let index = 0; index < length; index++) view[index] = source[index]!
       return { done: false, value: view as unknown as R }
     })
   }

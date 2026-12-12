@@ -552,12 +552,12 @@ export class Readable extends Stream {
     for (let index = targets.length - 1; index >= 0; index--) {
       if (destination !== undefined && targets[index] !== destination) continue
       const target = targets[index]
-      this.removeListener('data', dataListeners[index])
-      this.removeListener('end', endListeners[index])
+      this.removeListener('data', dataListeners[index]!)
+      this.removeListener('end', endListeners[index]!)
       targets.splice(index, 1)
       dataListeners.splice(index, 1)
       endListeners.splice(index, 1)
-      target.notifyPipeEvent?.('unpipe', this)
+      target!.notifyPipeEvent?.('unpipe', this)
     }
     return this
   }
@@ -959,7 +959,7 @@ export class Writable extends Stream {
   _writev(chunks: WritevChunk[], callback: StreamCallback): void {
     for (let index = 0; index < chunks.length; index++) {
       const entry = chunks[index]
-      this._write(entry.chunk, entry.encoding, () => {})
+      this._write(entry!.chunk, entry!.encoding, () => {})
     }
     callback(null)
   }
@@ -1053,7 +1053,7 @@ export class Writable extends Stream {
     this.writeEncodingQueue_ = undefined
     this.writeCallbackQueue_ = undefined
     for (let index = 0; index < queue.length; index++) {
-      this.performWrite(queue[index], encodings[index], callbacks[index])
+      this.performWrite(queue[index], encodings[index]!, callbacks[index])
     }
   }
 
@@ -1273,7 +1273,7 @@ export class Duplex extends Readable {
   _writev(chunks: WritevChunk[], callback: StreamCallback): void {
     for (let index = 0; index < chunks.length; index++) {
       const entry = chunks[index]
-      this._write(entry.chunk, entry.encoding, () => {})
+      this._write(entry!.chunk, entry!.encoding, () => {})
     }
     callback(null)
   }
@@ -1346,7 +1346,7 @@ export class Duplex extends Readable {
     const queued = this.writeQueue_.length
     this.writableLength = 0
     for (let index = 0; index < queued; index++) {
-      this.performWrite(this.writeQueue_[index], this.writeEncodingQueue_[index], this.writeCallbackQueue_[index])
+      this.performWrite(this.writeQueue_[index], this.writeEncodingQueue_[index]!, this.writeCallbackQueue_[index])
     }
     this.writeQueue_ = []
     this.writeEncodingQueue_ = []
@@ -1860,14 +1860,19 @@ function pipelineArray(streamsAndCallback: unknown[], suppliedCallback: ((error?
   // hands `pipe` a destination whose class has the write surface
   // `PipeDestination` names; typed as the bare `Stream`, the destination is
   // a class with no `write`, and there is no view of it as one. One call per
-  // class, so each `pipe` copy views exactly one class.
+  // class, so each class is viewed as `PipeDestination` exactly once, here.
+  // `pipe` itself is then called with the one type argument `PipeDestination`
+  // (its own cast to it is the identity): `pipe<T>` is a virtual method, and
+  // its dispatch slot is laid out for a single instantiation, so a Duplex
+  // call and a Writable call through it need a conversion between two
+  // function types that does not exist.
   for (let index = streams.length - 2; index >= 0; index--) {
     const destination = streams[index + 1]
-    if (destination instanceof Duplex) streams[index].pipe(destination)
-    else if (destination instanceof Writable) streams[index].pipe(destination)
+    if (destination instanceof Duplex) streams[index]!.pipe(destination as unknown as PipeDestination)
+    else if (destination instanceof Writable) streams[index]!.pipe(destination as unknown as PipeDestination)
     else throw streamError('pipeline destination is not a writable stream', 'ERR_INVALID_ARG_TYPE')
   }
-  const destination = streams[streams.length - 1]
+  const destination = streams[streams.length - 1]!
   if (callback !== undefined) {
     // Route through a local declared `unknown` first. Casting the nominal
     // `Stream` class-ref straight to the structural `StreamLike` asks
