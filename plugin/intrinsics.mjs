@@ -616,6 +616,56 @@ export const intrinsics = {
     returnType: 'double',
     decl: 'double __gea_node_fs_stat(std::string path, bool followSymlinks);'
   },
+  __gea_node_fs_write_file: {
+    emit: '__gea_node_fs_write_file',
+    returnType: 'double',
+    decl: 'double __gea_node_fs_write_file(std::string path, const gea::TypedArray<std::uint8_t>& data, bool append);'
+  },
+  __gea_node_fs_readdir: {
+    emit: '__gea_node_fs_readdir',
+    returnType: 'std::string',
+    decl: 'std::string __gea_node_fs_readdir(std::string path);'
+  },
+  __gea_node_fs_mkdir: {
+    emit: '__gea_node_fs_mkdir',
+    returnType: 'double',
+    decl: 'double __gea_node_fs_mkdir(std::string path, bool recursive);'
+  },
+  __gea_node_fs_realpath: {
+    emit: '__gea_node_fs_realpath',
+    returnType: 'std::string',
+    decl: 'std::string __gea_node_fs_realpath(std::string path);'
+  },
+  __gea_node_fs_rm: {
+    emit: '__gea_node_fs_rm',
+    returnType: 'double',
+    decl: 'double __gea_node_fs_rm(std::string path, bool recursive, bool force);'
+  },
+  __gea_node_fs_open: {
+    emit: '__gea_node_fs_open',
+    returnType: 'double',
+    decl: 'double __gea_node_fs_open(std::string path, std::string flags);'
+  },
+  __gea_node_fs_write_fd: {
+    emit: '__gea_node_fs_write_fd',
+    returnType: 'double',
+    decl: 'double __gea_node_fs_write_fd(double descriptor, const gea::TypedArray<std::uint8_t>& data);'
+  },
+  __gea_node_fs_close: {
+    emit: '__gea_node_fs_close',
+    returnType: 'double',
+    decl: 'double __gea_node_fs_close(double descriptor);'
+  },
+  __gea_node_spawn_sync: {
+    emit: '__gea_node_spawn_sync',
+    returnType: 'std::string',
+    decl: 'std::string __gea_node_spawn_sync(std::string command, std::string argv, std::string cwd, std::string env, const gea::TypedArray<std::uint8_t>& input, double stdio);'
+  },
+  __gea_node_spawn_sync_output: {
+    emit: '__gea_node_spawn_sync_output',
+    returnType: BUFFER_NATIVE_TYPE,
+    decl: 'std::vector<std::uint8_t> __gea_node_spawn_sync_output(double which);'
+  },
   __gea_node_fs_stat_field: {
     emit: '__gea_node_fs_stat_field',
     returnType: 'double',
