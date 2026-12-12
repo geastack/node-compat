@@ -391,14 +391,17 @@ export class Readable extends Stream {
     return true
   }
 
-  protected errorOrDestroy(error: Error): void {
+  protected errorOrDestroy(error: Error, sync: boolean = false): void {
     if (this.destroyed) return
     if (this.autoDestroy_) {
       this.destroy(error)
       return
     }
     this.errored = error
-    this.emit('error', error)
+    // Raised inside the call that caused it (a rejected write), node defers
+    // the event so the caller's own code runs first.
+    if (sync) process.nextTick(() => this.emit('error', error))
+    else this.emit('error', error)
   }
 
   private drainFlowing(): void {
@@ -999,8 +1002,9 @@ export class Writable extends Stream {
     const error: Error = this.writableEnded
       ? streamError('write after end', 'ERR_STREAM_WRITE_AFTER_END')
       : streamError('Cannot call write after a stream was destroyed', 'ERR_STREAM_DESTROYED')
-    invokeCallback(done, error)
-    this.errorOrDestroy(error)
+    // node calls a rejected write's callback on the next tick, after write() returns.
+    if (typeof done === 'function') process.nextTick(() => invokeCallback(done, error))
+    this.errorOrDestroy(error, true)
     return error
   }
 
@@ -1111,8 +1115,13 @@ export class Writable extends Stream {
 
   private awaitFinish(done: unknown): void {
     if (typeof done !== 'function') return
-    if (this.finishCallbacks_ === undefined) this.finishCallbacks_ = []
-    this.finishCallbacks_.push(done)
+    // Through a local: the field is not read back right after it is assigned.
+    let callbacks = this.finishCallbacks_
+    if (callbacks === undefined) {
+      callbacks = []
+      this.finishCallbacks_ = callbacks
+    }
+    callbacks.push(done)
   }
 
   private settleFinish(error: Error | null): void {
@@ -1122,14 +1131,17 @@ export class Writable extends Stream {
     for (const callback of callbacks) invokeCallback(callback, error)
   }
 
-  private errorOrDestroy(error: Error): void {
+  private errorOrDestroy(error: Error, sync: boolean = false): void {
     if (this.destroyed) return
     if (this.autoDestroy_) {
       this.destroy(error)
       return
     }
     this.errored = error
-    this.emit('error', error)
+    // Raised inside the call that caused it (a rejected write), node defers
+    // the event so the caller's own code runs first.
+    if (sync) process.nextTick(() => this.emit('error', error))
+    else this.emit('error', error)
   }
 
   destroy(error: Error | null = null): this {
@@ -1309,8 +1321,9 @@ export class Duplex extends Readable {
     const error: Error = this.writableEnded
       ? streamError('write after end', 'ERR_STREAM_WRITE_AFTER_END')
       : streamError('Cannot call write after a stream was destroyed', 'ERR_STREAM_DESTROYED')
-    invokeCallback(done, error)
-    this.errorOrDestroy(error)
+    // node calls a rejected write's callback on the next tick, after write() returns.
+    if (typeof done === 'function') process.nextTick(() => invokeCallback(done, error))
+    this.errorOrDestroy(error, true)
     return error
   }
 
@@ -1407,8 +1420,13 @@ export class Duplex extends Readable {
 
   private awaitFinish(done: unknown): void {
     if (typeof done !== 'function') return
-    if (this.finishCallbacks_ === undefined) this.finishCallbacks_ = []
-    this.finishCallbacks_.push(done)
+    // Through a local: the field is not read back right after it is assigned.
+    let callbacks = this.finishCallbacks_
+    if (callbacks === undefined) {
+      callbacks = []
+      this.finishCallbacks_ = callbacks
+    }
+    callbacks.push(done)
   }
 
   private settleFinish(error: Error | null): void {

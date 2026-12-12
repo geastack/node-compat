@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const output = resolve(root, 'apps/nest-node-probe/dist')
 const source = resolve(root, 'apps/nest-node-probe/correctness/stream-lifecycle.ts')
-const executable = resolve(output, 'stream-lifecycle')
+const executable = resolve(output, process.platform === 'win32' ? 'stream-lifecycle.exe' : 'stream-lifecycle')
 const options = { cwd: root, encoding: 'utf8', env: { ...process.env, TMPDIR: output } }
 mkdirSync(output, { recursive: true })
 

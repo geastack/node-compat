@@ -7,6 +7,7 @@ import { Buffer } from './buffer'
 import type { BufferEncoding } from './buffer'
 import { Readable } from './stream'
 import { nodeNotImplemented } from './not-implemented'
+import { win32 } from './path'
 
 /** @gea-host-inert */
 declare function __gea_node_fs_access(path: string, mode: number): boolean
@@ -107,6 +108,8 @@ function fsErrnoDescription(code: string, errnoValue: number): string {
 }
 
 function fsSystemError(errnoValue: number, syscall: string, path: string): FsSystemError {
+  // node on Windows names the absolute path in a file-system error.
+  if (path !== '' && __gea_node_platform() === 'win32') path = win32.resolve(path)
   const named = __gea_node_net_errno_name(errnoValue)
   const code = named === 'UNKNOWN' ? `Unknown system error ${errnoValue}` : named
   const error = new Error(`${code}: ${fsErrnoDescription(code, errnoValue)}, ${syscall} '${path}'`) as FsSystemError
