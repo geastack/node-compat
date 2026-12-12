@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { sanitizeFlag, sanitizedRunEnv } from './native-libraries.mjs'
 import { execFile, execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -68,7 +69,7 @@ execFileSync(
   process.env.CXX ?? 'clang++',
   [
     '-std=c++20',
-    '-fsanitize=undefined',
+    sanitizeFlag(['undefined']),
     `-I${compilerRuntimeInclude()}`,
     `-I${resolve(root, 'runtime')}`,
     `-I${resolve(root, 'runtime/node')}`,
@@ -90,7 +91,10 @@ const server = createServer((socket) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 try {
   const file = resolve(root, 'runtime/gea_node.cpp')
-  const { stdout, stderr } = await promisify(execFile)(executable, [String(server.address().port), file], { timeout: 15000 })
+  const { stdout, stderr } = await promisify(execFile)(executable, [String(server.address().port), file], {
+    timeout: 15000,
+    env: sanitizedRunEnv()
+  })
   assert.equal(stderr, '')
   assert.equal(stdout.trim(), `NATIVE_BYTE_BRIDGES_OK:${readFileSync(file).length}:180000`)
   console.log(stdout.trim())

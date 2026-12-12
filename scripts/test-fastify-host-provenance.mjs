@@ -89,7 +89,13 @@ test('Node host claims authenticate Require and Buffer by checker declaration id
       (declaration) => declaration.declarationName === 'Buffer' && declaration.declarationFileName === bufferFile
     )
   )
-  assert.equal(host.nativeTypesByDeclaration.has('Require'), false)
+  // The global `require` above stays a CommonJS binding; the `Require` type is
+  // what createRequire hands out, a host handle declared in the same file.
+  assert.deepEqual(host.nativeTypesByDeclaration.get('Require'), {
+    declarationName: 'Require',
+    declarationFileName: wrapperFile,
+    native: 'gea::node::ModuleRequire'
+  })
   assert.equal(host.nativeTypesByDeclaration.has('Buffer'), false)
 })
 
