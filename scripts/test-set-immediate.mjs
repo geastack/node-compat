@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..')
 const output = resolve(root, 'apps/nest-node-probe/dist')
 const source = resolve(root, 'apps/nest-node-probe/correctness/set-immediate.ts')
-const executable = resolve(output, 'set-immediate')
+const executable = resolve(output, process.platform === 'win32' ? 'set-immediate.exe' : 'set-immediate')
 const options = { cwd: root, encoding: 'utf8', env: { ...process.env, TMPDIR: output } }
 mkdirSync(output, { recursive: true })
 

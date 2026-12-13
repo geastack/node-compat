@@ -29,10 +29,12 @@
 #include <cstring>
 #include <ctime>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -522,7 +524,10 @@ inline constexpr std::size_t kGranule = 16;                    // size-class ste
 inline constexpr std::size_t kMaxPooled = 4096;                // larger blocks pass through
 inline constexpr std::size_t kClassCount = kMaxPooled / kGranule;
 inline constexpr std::size_t kChunkSize = std::size_t(1) << 20;  // 1 MB, alignment == size
-inline constexpr std::size_t kChunkTableSize = 8192;             // power of two; 8 GB of chunks
+// Power of two; 1 TB of chunks in an 8 MB zero-initialized table. A compiler
+// run holds well over 8 GB of small blocks, and once a smaller table saturated
+// every allocation of a class paid a chunk map + unmap (see `g_unpooled`).
+inline constexpr std::size_t kChunkTableSize = std::size_t(1) << 20;
 inline constexpr std::size_t kMaxProbe = 64;
 
 // Each entry packs (chunkBase >> 20) << 12 | sizeClass. 0 = empty. Entries are
@@ -542,6 +547,10 @@ inline std::atomic<std::uint64_t> g_chunk_table[kChunkTableSize];
 inline GEA_NODE_ALLOC_THREAD_LOCAL void *g_free[kClassCount];
 inline GEA_NODE_ALLOC_THREAD_LOCAL char *g_bump[kClassCount];
 inline GEA_NODE_ALLOC_THREAD_LOCAL char *g_bump_end[kClassCount];
+// A class whose chunk could not be mapped or registered stays on malloc for the
+// rest of the process: retrying would map and unmap a 1 MB chunk (four system
+// calls on Windows) on every allocation of that size.
+inline GEA_NODE_ALLOC_THREAD_LOCAL bool g_unpooled[kClassCount];
 // Set once the first chunk is registered. While it is clear no block can be
 // a pool block, so `release` is a bare `free` -- the whole story with the
 // pool off (see `poolDisabled`).
@@ -925,17 +934,16 @@ inline void *allocate(std::size_t size) noexcept {
     const std::size_t bytes = klass * kGranule;
     char *&bump = g_bump[klass - 1];
     char *&end = g_bump_end[klass - 1];
-    if (bump == nullptr || static_cast<std::size_t>(end - bump) < bytes) {
+    if (!g_unpooled[klass - 1] && (bump == nullptr || static_cast<std::size_t>(end - bump) < bytes)) {
       void *chunk = mapChunk();
-      if (chunk) {
-        if (registerChunk(reinterpret_cast<std::uintptr_t>(chunk), klass)) {
-          registerPoolZone();
-          g_any_chunk = true;
-          bump = static_cast<char *>(chunk);
-          end = bump + kChunkSize;
-        } else {
-          unmapChunk(chunk);  // table saturated — stop pooling this class
-        }
+      if (chunk && registerChunk(reinterpret_cast<std::uintptr_t>(chunk), klass)) {
+        registerPoolZone();
+        g_any_chunk = true;
+        bump = static_cast<char *>(chunk);
+        end = bump + kChunkSize;
+      } else {
+        if (chunk) unmapChunk(chunk);  // table saturated
+        g_unpooled[klass - 1] = true;
       }
     }
     if (bump != nullptr && static_cast<std::size_t>(end - bump) >= bytes) {
@@ -4277,6 +4285,404 @@ inline double __gea_node_fs_stat_field(double field) {
     case 13: return st.birthtimeMs;
     default: return 0.0;
   }
+}
+
+// Synchronous file-system calls for programs that drive the file system
+// directly (a compiler, a build tool): written over std::filesystem so one
+// body serves POSIX and Windows, with paths taken as UTF-8. Every call answers
+// in libuv's errno numbering, like `__gea_node_fs_stat`, so TypeScript names
+// the failure with `net_errno_name` and negates it into node's `error.errno`.
+namespace gea::node::fs_sync {
+inline std::filesystem::path pathOf(const std::string &path) {
+  return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(path.data()), path.size()));
+}
+inline std::string textOf(const std::filesystem::path &path) {
+  const std::u8string text = path.u8string();
+  return std::string(reinterpret_cast<const char *>(text.data()), text.size());
+}
+inline double errnoOf(const std::error_code &error) {
+  return static_cast<double>(gea::node::platform::uvErrorNumber(error.default_error_condition().value()));
+}
+inline double errnoOf(int error) { return static_cast<double>(gea::node::platform::uvErrorNumber(error)); }
+
+// Open files by small descriptor, the numbers node hands out from openSync.
+inline std::unordered_map<int, std::FILE *> &openFiles() {
+  static std::unordered_map<int, std::FILE *> files;
+  return files;
+}
+inline std::FILE *openFile(const std::string &path, const char *mode) {
+#if defined(_WIN32)
+  const std::wstring wide = pathOf(path).wstring();
+  std::wstring wideMode;
+  for (const char *c = mode; *c; ++c) wideMode.push_back(static_cast<wchar_t>(*c));
+  return ::_wfopen(wide.c_str(), wideMode.c_str());
+#else
+  return std::fopen(path.c_str(), mode);
+#endif
+}
+} // namespace gea::node::fs_sync
+
+inline double __gea_node_fs_write_file(std::string path, const gea::TypedArray<std::uint8_t> &data, bool append) {
+  errno = 0;
+  std::FILE *file = gea::node::fs_sync::openFile(path, append ? "ab" : "wb");
+  if (!file) return gea::node::fs_sync::errnoOf(errno ? errno : EIO);
+  const bool wrote = data.size() == 0 || std::fwrite(data.data(), 1, data.size(), file) == data.size();
+  const int closed = std::fclose(file);
+  if (!wrote || closed != 0) return gea::node::fs_sync::errnoOf(errno ? errno : EIO);
+  return 0.0;
+}
+
+// The entries of a directory as one string: per entry a type letter (f file,
+// d directory, l symbolic link, o other), the name, then a NUL. A failure is
+// the single character U+0001 followed by the errno in decimal.
+inline std::string __gea_node_fs_readdir(std::string path) {
+  std::error_code error;
+  std::filesystem::directory_iterator it(gea::node::fs_sync::pathOf(path), error);
+  if (error) return std::string("\x01") + std::to_string(static_cast<long long>(gea::node::fs_sync::errnoOf(error)));
+  std::string out;
+  for (const std::filesystem::directory_entry &entry : it) {
+    std::error_code kindError;
+    const std::filesystem::file_status status = entry.symlink_status(kindError);
+    char kind = 'o';
+    if (std::filesystem::is_symlink(status)) kind = 'l';
+    else if (std::filesystem::is_directory(status)) kind = 'd';
+    else if (std::filesystem::is_regular_file(status)) kind = 'f';
+    out.push_back(kind);
+    out += gea::node::fs_sync::textOf(entry.path().filename());
+    out.push_back('\0');
+  }
+  return out;
+}
+
+inline double __gea_node_fs_mkdir(std::string path, bool recursive) {
+  std::error_code error;
+  const std::filesystem::path target = gea::node::fs_sync::pathOf(path);
+  if (recursive) {
+    std::filesystem::create_directories(target, error);
+    if (error) return gea::node::fs_sync::errnoOf(error);
+    return 0.0;
+  }
+  const bool created = std::filesystem::create_directory(target, error);
+  if (error) return gea::node::fs_sync::errnoOf(error);
+  return created ? 0.0 : gea::node::fs_sync::errnoOf(EEXIST);
+}
+
+// The canonical path, or U+0001 and the errno in decimal.
+inline std::string __gea_node_fs_realpath(std::string path) {
+  std::error_code error;
+  std::filesystem::path canonical = std::filesystem::canonical(gea::node::fs_sync::pathOf(path), error);
+  if (error) return std::string("\x01") + std::to_string(static_cast<long long>(gea::node::fs_sync::errnoOf(error)));
+  return gea::node::fs_sync::textOf(canonical.make_preferred());
+}
+
+inline double __gea_node_fs_rm(std::string path, bool recursive, bool force) {
+  std::error_code error;
+  const std::filesystem::path target = gea::node::fs_sync::pathOf(path);
+  const std::filesystem::file_status status = std::filesystem::symlink_status(target, error);
+  if (error || !std::filesystem::exists(status)) return force ? 0.0 : gea::node::fs_sync::errnoOf(ENOENT);
+  if (std::filesystem::is_directory(status) && !recursive) return gea::node::fs_sync::errnoOf(EISDIR);
+  if (recursive) std::filesystem::remove_all(target, error);
+  else std::filesystem::remove(target, error);
+  return error ? gea::node::fs_sync::errnoOf(error) : 0.0;
+}
+
+// A descriptor (3 and up), or minus the errno.
+inline double __gea_node_fs_open(std::string path, std::string flags) {
+  const char *mode = flags == "a" ? "ab" : flags == "r" ? "rb" : flags == "r+" ? "r+b" : flags == "a+" ? "a+b" : flags == "w+" ? "w+b" : "wb";
+  errno = 0;
+  std::FILE *file = gea::node::fs_sync::openFile(path, mode);
+  if (!file) return -gea::node::fs_sync::errnoOf(errno ? errno : EIO);
+  auto &files = gea::node::fs_sync::openFiles();
+  int descriptor = 3;
+  while (files.count(descriptor) != 0) ++descriptor;
+  files[descriptor] = file;
+  return static_cast<double>(descriptor);
+}
+
+// Bytes written, or minus the errno. Descriptors 1 and 2 are the process's own streams.
+inline double __gea_node_fs_write_fd(double descriptor, const gea::TypedArray<std::uint8_t> &data) {
+  const int fd = static_cast<int>(descriptor);
+  std::FILE *file = fd == 1 ? stdout : fd == 2 ? stderr : nullptr;
+  if (!file) {
+    auto &files = gea::node::fs_sync::openFiles();
+    const auto found = files.find(fd);
+    if (found == files.end()) return -gea::node::fs_sync::errnoOf(EBADF);
+    file = found->second;
+  }
+  if (data.size() != 0 && std::fwrite(data.data(), 1, data.size(), file) != data.size()) return -gea::node::fs_sync::errnoOf(errno ? errno : EIO);
+  if (fd <= 2) (void)std::fflush(file);
+  return static_cast<double>(data.size());
+}
+
+inline double __gea_node_fs_close(double descriptor) {
+  auto &files = gea::node::fs_sync::openFiles();
+  const auto found = files.find(static_cast<int>(descriptor));
+  if (found == files.end()) return gea::node::fs_sync::errnoOf(EBADF);
+  const int closed = std::fclose(found->second);
+  files.erase(found);
+  return closed == 0 ? 0.0 : gea::node::fs_sync::errnoOf(errno ? errno : EIO);
+}
+
+// `child_process.spawnSync`: run a program to completion. The answer is
+// "<status> <signal> <errno> <pid>"; the captured bytes are read afterwards with
+// `__gea_node_spawn_sync_output(1 | 2)`, the way `__gea_node_fs_stat` hands
+// its fields to `__gea_node_fs_stat_field`.
+// `status` is -1 when the process could not start (then `errno` names why,
+// in libuv numbering) or was ended by a signal (`signal` > 0, POSIX only).
+// `argv` and `env` are NUL-separated; an empty `env` inherits this process's.
+// `stdio` per stream: 0 pipe, 1 inherit, 2 ignore -- packed as stdin + 3*stdout + 9*stderr;
+// +27 passes the arguments verbatim (Windows; node's windowsVerbatimArguments).
+namespace gea::node::spawn_sync {
+inline std::vector<std::string> split(const std::string &joined) {
+  std::vector<std::string> out;
+  std::size_t start = 0;
+  while (start < joined.size()) {
+    const std::size_t end = joined.find('\0', start);
+    const std::size_t stop = end == std::string::npos ? joined.size() : end;
+    out.push_back(joined.substr(start, stop - start));
+    start = stop + 1;
+  }
+  return out;
+}
+inline std::string &lastOutput(int which) {
+  static std::string outputs[2];
+  return outputs[which == 2 ? 1 : 0];
+}
+inline std::string answer(int status, int signal, int error, long long pid, std::string out, std::string err) {
+  lastOutput(1) = std::move(out);
+  lastOutput(2) = std::move(err);
+  return std::to_string(status) + " " + std::to_string(signal) + " " + std::to_string(error) + " " + std::to_string(pid);
+}
+} // namespace gea::node::spawn_sync
+
+#if defined(_WIN32)
+namespace gea::node::spawn_sync {
+inline std::wstring wide(const std::string &text) {
+  if (text.empty()) return std::wstring();
+  const int length = ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
+  std::wstring out(static_cast<std::size_t>(length), L'\0');
+  ::MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), length);
+  return out;
+}
+// One argument quoted the way CommandLineToArgvW reads it back.
+inline void appendQuoted(std::wstring &line, const std::wstring &argument) {
+  if (!argument.empty() && argument.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+    line += argument;
+    return;
+  }
+  line.push_back(L'"');
+  for (std::size_t i = 0;; ++i) {
+    std::size_t backslashes = 0;
+    while (i < argument.size() && argument[i] == L'\\') {
+      ++i;
+      ++backslashes;
+    }
+    if (i == argument.size()) {
+      line.append(backslashes * 2, L'\\');
+      break;
+    }
+    if (argument[i] == L'"') {
+      line.append(backslashes * 2 + 1, L'\\');
+      line.push_back(L'"');
+    } else {
+      line.append(backslashes, L'\\');
+      line.push_back(argument[i]);
+    }
+  }
+  line.push_back(L'"');
+}
+inline void drain(HANDLE pipe, std::string *into) {
+  char buffer[65536];
+  DWORD read = 0;
+  while (::ReadFile(pipe, buffer, sizeof buffer, &read, nullptr) && read > 0) into->append(buffer, read);
+}
+} // namespace gea::node::spawn_sync
+
+inline std::string __gea_node_spawn_sync(std::string command, std::string argv, std::string cwd, std::string env, const gea::TypedArray<std::uint8_t> &input, double stdio) {
+  using namespace gea::node::spawn_sync;
+  const int modes = static_cast<int>(stdio);
+  const int inMode = modes % 3, outMode = (modes / 3) % 3, errMode = (modes / 9) % 3;
+  const bool verbatim = (modes / 27) % 2 == 1;
+  std::wstring line;
+  appendQuoted(line, wide(command));
+  for (const std::string &argument : split(argv)) {
+    line.push_back(L' ');
+    if (verbatim) line += wide(argument);
+    else appendQuoted(line, wide(argument));
+  }
+  SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, 1};
+  HANDLE inRead = nullptr, inWrite = nullptr, outRead = nullptr, outWrite = nullptr, errRead = nullptr, errWrite = nullptr;
+  HANDLE nul = ::CreateFileW(L"NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
+  STARTUPINFOW startup{};
+  startup.cb = sizeof startup;
+  startup.dwFlags = STARTF_USESTDHANDLES;
+  if (inMode == 0) {
+    ::CreatePipe(&inRead, &inWrite, &inherit, 0);
+    ::SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
+    startup.hStdInput = inRead;
+  } else startup.hStdInput = inMode == 1 ? ::GetStdHandle(STD_INPUT_HANDLE) : nul;
+  if (outMode == 0) {
+    ::CreatePipe(&outRead, &outWrite, &inherit, 0);
+    ::SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+    startup.hStdOutput = outWrite;
+  } else startup.hStdOutput = outMode == 1 ? ::GetStdHandle(STD_OUTPUT_HANDLE) : nul;
+  if (errMode == 0) {
+    ::CreatePipe(&errRead, &errWrite, &inherit, 0);
+    ::SetHandleInformation(errRead, HANDLE_FLAG_INHERIT, 0);
+    startup.hStdError = errWrite;
+  } else startup.hStdError = errMode == 1 ? ::GetStdHandle(STD_ERROR_HANDLE) : nul;
+  std::wstring environment;
+  if (!env.empty()) {
+    for (const std::string &entry : split(env)) {
+      environment += wide(entry);
+      environment.push_back(L'\0');
+    }
+    environment.push_back(L'\0');
+  }
+  const std::wstring directory = wide(cwd);
+  PROCESS_INFORMATION process{};
+  const BOOL started = ::CreateProcessW(nullptr, line.data(), nullptr, nullptr, 1, CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW,
+      environment.empty() ? nullptr : environment.data(), directory.empty() ? nullptr : directory.c_str(), &startup, &process);
+  const DWORD startError = started ? 0 : ::GetLastError();
+  for (HANDLE child : {inRead, outWrite, errWrite})
+    if (child) ::CloseHandle(child);
+  if (!started) {
+    for (HANDLE parent : {inWrite, outRead, errRead})
+      if (parent) ::CloseHandle(parent);
+    if (nul != INVALID_HANDLE_VALUE) ::CloseHandle(nul);
+    return answer(-1, 0, gea::node::platform::uvErrorNumber(gea::node::platform::errnoFromWin32(startError)), 0, "", "");
+  }
+  std::string out, err;
+  std::thread outReader, errReader;
+  if (outRead) outReader = std::thread(drain, outRead, &out);
+  if (errRead) errReader = std::thread(drain, errRead, &err);
+  if (inWrite) {
+    DWORD written = 0;
+    std::size_t offset = 0;
+    const std::size_t size = input.size();
+    while (offset < size && ::WriteFile(inWrite, input.data() + offset, static_cast<DWORD>(size - offset), &written, nullptr) && written > 0)
+      offset += written;
+    ::CloseHandle(inWrite);
+  }
+  ::WaitForSingleObject(process.hProcess, 0xFFFFFFFF);
+  if (outReader.joinable()) outReader.join();
+  if (errReader.joinable()) errReader.join();
+  DWORD code = 0;
+  ::GetExitCodeProcess(process.hProcess, &code);
+  ::CloseHandle(process.hThread);
+  ::CloseHandle(process.hProcess);
+  if (outRead) ::CloseHandle(outRead);
+  if (errRead) ::CloseHandle(errRead);
+  if (nul != INVALID_HANDLE_VALUE) ::CloseHandle(nul);
+  return answer(static_cast<int>(code), 0, 0, static_cast<long long>(process.dwProcessId), std::move(out), std::move(err));
+}
+#else
+#include <poll.h>
+#include <sys/wait.h>
+extern char **environ;
+inline std::string __gea_node_spawn_sync(std::string command, std::string argv, std::string cwd, std::string env, const gea::TypedArray<std::uint8_t> &input, double stdio) {
+  using namespace gea::node::spawn_sync;
+  const int modes = static_cast<int>(stdio);
+  const int inMode = modes % 3, outMode = (modes / 3) % 3, errMode = (modes / 9) % 3;
+  const std::size_t inputSize = input.size();
+  const std::uint8_t *inputBytes = inputSize == 0 ? nullptr : input.data();
+  std::vector<std::string> arguments = split(argv);
+  std::vector<char *> args;
+  args.push_back(command.data());
+  for (std::string &argument : arguments) args.push_back(argument.data());
+  args.push_back(nullptr);
+  std::vector<std::string> entries = split(env);
+  std::vector<char *> envp;
+  for (std::string &entry : entries) envp.push_back(entry.data());
+  envp.push_back(nullptr);
+  int inPipe[2] = {-1, -1}, outPipe[2] = {-1, -1}, errPipe[2] = {-1, -1}, failPipe[2] = {-1, -1};
+  if (inMode == 0 && ::pipe(inPipe) != 0) return answer(-1, 0, gea::node::platform::uvErrorNumber(errno), 0, "", "");
+  if (outMode == 0 && ::pipe(outPipe) != 0) return answer(-1, 0, gea::node::platform::uvErrorNumber(errno), 0, "", "");
+  if (errMode == 0 && ::pipe(errPipe) != 0) return answer(-1, 0, gea::node::platform::uvErrorNumber(errno), 0, "", "");
+  if (::pipe(failPipe) != 0) return answer(-1, 0, gea::node::platform::uvErrorNumber(errno), 0, "", "");
+  // A child that exits before reading all of `input` must fail the write, not
+  // kill this process: ignore SIGPIPE here, as node does process-wide, and give
+  // the child back the default disposition before it runs its program.
+  (void)::signal(SIGPIPE, SIG_IGN);
+  (void)::fcntl(failPipe[1], F_SETFD, FD_CLOEXEC);
+  const pid_t pid = ::fork();
+  if (pid == 0) {
+    (void)::signal(SIGPIPE, SIG_DFL);
+    const int nul = ::open("/dev/null", O_RDWR);
+    if (inMode == 0) ::dup2(inPipe[0], 0); else if (inMode == 2) ::dup2(nul, 0);
+    if (outMode == 0) ::dup2(outPipe[1], 1); else if (outMode == 2) ::dup2(nul, 1);
+    if (errMode == 0) ::dup2(errPipe[1], 2); else if (errMode == 2) ::dup2(nul, 2);
+    if (!cwd.empty() && ::chdir(cwd.c_str()) != 0) {
+      const int error = errno;
+      (void)!::write(failPipe[1], &error, sizeof error);
+      ::_exit(127);
+    }
+    if (entries.empty()) ::execvp(command.c_str(), args.data());
+    else {
+      environ = envp.data();
+      ::execvp(command.c_str(), args.data());
+    }
+    const int error = errno;
+    (void)!::write(failPipe[1], &error, sizeof error);
+    ::_exit(127);
+  }
+  ::close(failPipe[1]);
+  for (int child : {inPipe[0], outPipe[1], errPipe[1]})
+    if (child >= 0) ::close(child);
+  if (pid < 0) return answer(-1, 0, gea::node::platform::uvErrorNumber(errno), 0, "", "");
+  int startError = 0;
+  if (::read(failPipe[0], &startError, sizeof startError) != static_cast<ssize_t>(sizeof startError)) startError = 0;
+  ::close(failPipe[0]);
+  std::string out, err;
+  std::size_t offset = 0;
+  if (inPipe[1] >= 0 && inputSize == 0) {
+    ::close(inPipe[1]);
+    inPipe[1] = -1;
+  }
+  while (outPipe[0] >= 0 || errPipe[0] >= 0 || inPipe[1] >= 0) {
+    pollfd fds[3];
+    int count = 0;
+    if (outPipe[0] >= 0) fds[count++] = {outPipe[0], POLLIN, 0};
+    if (errPipe[0] >= 0) fds[count++] = {errPipe[0], POLLIN, 0};
+    if (inPipe[1] >= 0) fds[count++] = {inPipe[1], POLLOUT, 0};
+    if (::poll(fds, count, -1) < 0) {
+      if (errno == EINTR) continue;
+      break;
+    }
+    for (int i = 0; i < count; ++i) {
+      if (!fds[i].revents) continue;
+      if (fds[i].fd == inPipe[1]) {
+        const ssize_t wrote = ::write(inPipe[1], inputBytes + offset, inputSize - offset);
+        if (wrote > 0) offset += static_cast<std::size_t>(wrote);
+        if (wrote <= 0 || offset >= inputSize) {
+          ::close(inPipe[1]);
+          inPipe[1] = -1;
+        }
+        continue;
+      }
+      char buffer[65536];
+      const ssize_t got = ::read(fds[i].fd, buffer, sizeof buffer);
+      std::string &into = fds[i].fd == outPipe[0] ? out : err;
+      if (got > 0) into.append(buffer, static_cast<std::size_t>(got));
+      else {
+        ::close(fds[i].fd);
+        if (fds[i].fd == outPipe[0]) outPipe[0] = -1;
+        else errPipe[0] = -1;
+      }
+    }
+  }
+  int status = 0;
+  while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+  }
+  if (startError != 0) return answer(-1, 0, gea::node::platform::uvErrorNumber(startError), 0, std::move(out), std::move(err));
+  if (WIFSIGNALED(status)) return answer(-1, WTERMSIG(status), 0, static_cast<long long>(pid), std::move(out), std::move(err));
+  return answer(WEXITSTATUS(status), 0, 0, static_cast<long long>(pid), std::move(out), std::move(err));
+}
+#endif
+
+inline std::vector<std::uint8_t> __gea_node_spawn_sync_output(double which) {
+  const std::string &bytes = gea::node::spawn_sync::lastOutput(static_cast<int>(which));
+  return std::vector<std::uint8_t>(bytes.begin(), bytes.end());
 }
 
 // The same refusal under both runtimes, raised the way each one raises: v1

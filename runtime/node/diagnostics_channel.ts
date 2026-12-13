@@ -60,7 +60,7 @@ export class Channel<StoreType = unknown, ContextType = StoreType> {
     const listeners = this.listeners_.slice()
     for (let index = 0; index < listeners.length; index += 1) {
       try {
-        listeners[index](message, this.name)
+        listeners[index]!(message, this.name)
       } catch (error) {
         // Node reports subscriber failures as uncaught exceptions after every
         // current subscriber has had its synchronous observation opportunity.
@@ -117,7 +117,7 @@ export class Channel<StoreType = unknown, ContextType = StoreType> {
       const binding = stores[index]
       let storeContext: unknown
       try {
-        storeContext = binding.transform(context)
+        storeContext = binding!.transform(context)
       } catch (error) {
         // A diagnostics transform cannot suppress the operation it observes.
         // Node reports the exception asynchronously and continues through the
@@ -125,7 +125,7 @@ export class Channel<StoreType = unknown, ContextType = StoreType> {
         reportUncaught(error)
         return run(index - 1)
       }
-      return binding.store.run(storeContext, () => run(index - 1))
+      return binding!.store.run(storeContext, () => run(index - 1))
     }
     return run(stores.length - 1)
   }
@@ -133,13 +133,13 @@ export class Channel<StoreType = unknown, ContextType = StoreType> {
 
 export function channel(name: ChannelName): Channel<unknown, unknown> {
   const index = channelIndex(name)
-  if (index >= 0) return namedChannels[index]
+  if (index >= 0) return namedChannels[index]!
   return new Channel<unknown, unknown>(name)
 }
 
 export function hasSubscribers(name: ChannelName): boolean {
   const index = channelIndex(name)
-  return index >= 0 && namedChannels[index].hasSubscribers
+  return index >= 0 && namedChannels[index]!.hasSubscribers
 }
 
 export function subscribe(name: ChannelName, listener: ChannelListener): void {
