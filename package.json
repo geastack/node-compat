@@ -33,7 +33,7 @@
     "@geastack/compiler": "^1.0.64"
   },
   "devDependencies": {
-    "@geastack/compiler": "^1.0.64"
+    "@geastack/compiler": "^1.0.94"
   },
   "dependencies": {
     "@types/node": "^22.15.3"
