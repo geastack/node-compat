@@ -130,6 +130,12 @@ const processCarrier = 'gea::node::Process'
 const processHrTimeCarrier = 'gea::node::ProcessHrTime'
 const processVersionsCarrier = 'gea::node::ProcessVersions'
 const processWriteStreamCarrier = 'gea::node::ProcessWriteStream'
+// `createRequire`'s result (`NodeJS.Require`): callable, with a `resolve` member.
+const moduleRequireCarrier = 'gea::node::ModuleRequire'
+const commonJsWrapperDeclarations = fileURLToPath(new URL('../runtime/node/commonjs-wrapper.d.ts', import.meta.url))
+// `node:fs`'s `realpathSync` (`RealpathSync`): callable, with a `native` member.
+const fsRealpathSyncCarrier = 'gea::node::FsRealpathSync'
+const fsDeclarations = fileURLToPath(new URL('../runtime/node/fs.ts', import.meta.url))
 const processDeclarations = fileURLToPath(new URL('../runtime/node/node-globals.ts', import.meta.url))
 const runtimeNodeDirectory = fileURLToPath(new URL('../runtime/node', import.meta.url))
 const generatedFacadeDirectory = fileURLToPath(new URL('../runtime/node/generated/facades', import.meta.url))
@@ -205,6 +211,11 @@ const processHostMembers = new Map([
     }
   ],
   [`${processCarrier}.cwd`, { kind: 'method', arity: 0, emit: 'gea::node::process::cwd()' }],
+  ['ErrorConstructor.stackTraceLimit', { kind: 'property', emit: '10.0', store: '(void)({value})' }],
+  [`${processCarrier}.platform`, { kind: 'property', emit: 'gea::node::process::platform_name()', store: null }],
+  [`${processCarrier}.uptime`, { kind: 'method', arity: 0, emit: 'gea::node::process::uptime()' }],
+  [`${processCarrier}.memoryUsage`, { kind: 'method', arity: 0, emit: 'gea::node::process::memory_usage()' }],
+  [`${processCarrier}.cpuUsage`, { kind: 'method', arity: 'pass-through', emit: 'gea::node::process::cpu_usage({args})' }],
   [
     `${processCarrier}.exit`,
     {
@@ -245,7 +256,14 @@ const processHostMembers = new Map([
       store: null
     }
   ],
-  [`${processWriteStreamCarrier}.fd`, { kind: 'property', emit: '{receiver}.fd', store: null }]
+  [`${processWriteStreamCarrier}.fd`, { kind: 'property', emit: '{receiver}.fd', store: null }],
+  [`${processWriteStreamCarrier}.write`, { kind: 'method', arity: 1, emit: 'gea::node::process::write_stream({receiver}, {arg0})' }],
+  // A host member, not own data on a native Function: a Function's data slot
+  // is only readable in the block that installed it, and `createRequire(...)`
+  // is read from wherever the handle travels.
+  [`${moduleRequireCarrier}.resolve`, { kind: 'method', arity: 1, emit: 'gea::node::module::require_resolve({receiver}, {arg0})' }],
+  // The same reason for `realpathSync.native`, read from every module that imports it.
+  [`${fsRealpathSyncCarrier}.native`, { kind: 'method', arity: 1, emit: 'gea::node::fs::realpath_native({receiver}, {arg0})' }]
 ])
 
 // This row is separate from the generic member table because it authenticates
@@ -267,7 +285,11 @@ const processBuiltinModuleMethodBindings = new Map([
   ]
 ])
 
-const processHostInvocations = new Map([[`${processHrTimeCarrier}.call`, { emit: 'gea::node::process::hrtime()', arity: 0 }]])
+const processHostInvocations = new Map([
+  [`${processHrTimeCarrier}.call`, { emit: 'gea::node::process::hrtime()', arity: 0 }],
+  [`${moduleRequireCarrier}.call`, { emit: 'gea::node::module::require_call({arg0})', arity: 1 }],
+  [`${fsRealpathSyncCarrier}.call`, { emit: 'gea::node::fs::realpath_call({arg0})', arity: 1 }]
+])
 
 /**
  * The microtask queue, which is the reactor's and not the language's.
@@ -281,6 +303,10 @@ const processHostInvocations = new Map([[`${processHrTimeCarrier}.call`, { emit:
  */
 const nodeOnlyHostFunctions = new Map([
   ['queueMicrotask', 'gea::node::queue_microtask'],
+  ['__gea_node_module_require', 'gea::node::module::make_require'],
+  ['__gea_node_module_install_require', 'gea::node::module::install_require'],
+  ['__gea_node_fs_realpath_sync', 'gea::node::fs::make_realpath_sync'],
+  ['__gea_node_fs_install_realpath', 'gea::node::fs::install_realpath'],
   ['__gea_node_crypto_validate', 'gea::node::crypto::validate'],
   ['__gea_node_crypto_digest', 'gea::node::crypto::digest'],
   ['__gea_node_crypto_hmac', 'gea::node::crypto::hmac'],
@@ -602,7 +628,11 @@ export function geatscNodePlugin() {
           [
             'ProcessWriteStream',
             { declarationName: 'ProcessWriteStream', declarationFileName: processDeclarations, native: processWriteStreamCarrier }
-          ]
+          ],
+          ['MemoryUsage', { declarationName: 'MemoryUsage', declarationFileName: processDeclarations, native: 'gea::node::MemoryUsage' }],
+          ['CpuUsage', { declarationName: 'CpuUsage', declarationFileName: processDeclarations, native: 'gea::node::CpuUsage' }],
+          ['Require', { declarationName: 'Require', declarationFileName: commonJsWrapperDeclarations, native: moduleRequireCarrier }],
+          ['RealpathSync', { declarationName: 'RealpathSync', declarationFileName: fsDeclarations, native: fsRealpathSyncCarrier }]
         ]),
         typedArrayDeclarations: [{ declarationName: 'Buffer', declarationFileName: bufferDeclarations }],
         hostMethodBindings: new Map([...bufferMethodBindings, ...processBuiltinModuleMethodBindings]),
@@ -635,7 +665,11 @@ export function geatscNodePlugin() {
           [processCarrier, runtimeHeaderName],
           [processHrTimeCarrier, runtimeHeaderName],
           [processVersionsCarrier, runtimeHeaderName],
-          [processWriteStreamCarrier, runtimeHeaderName]
+          [processWriteStreamCarrier, runtimeHeaderName],
+          ['gea::node::MemoryUsage', runtimeHeaderName],
+          ['gea::node::CpuUsage', runtimeHeaderName],
+          [moduleRequireCarrier, runtimeHeaderName],
+          [fsRealpathSyncCarrier, runtimeHeaderName]
         ]),
         hostPreambles: hostPreambles()
       }

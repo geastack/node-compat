@@ -609,8 +609,19 @@ inline bool canAccess(const std::string &path, int mode) {
   return true;
 }
 
+// A FILETIME (100 ns ticks since 1601) as Unix milliseconds, the way libuv and
+// node build it: whole seconds and nanoseconds from integers, then
+// sec * 1e3 + nsec / 1e6. Subtracting the epoch in double first lost digits,
+// since the tick count is above 2^53.
 inline double fileTimeMs(const LARGE_INTEGER &time) {
-  return (static_cast<double>(time.QuadPart) - 116444736000000000.0) / 10000.0;
+  const long long ticks = time.QuadPart - 116444736000000000LL;
+  long long seconds = ticks / 10000000LL;
+  long long remainder = ticks % 10000000LL;
+  if (remainder < 0) {
+    remainder += 10000000LL;
+    --seconds;
+  }
+  return static_cast<double>(seconds) * 1e3 + static_cast<double>(remainder * 100) / 1e6;
 }
 
 // The mode bits libuv reports on Windows: a type from the attributes and the
@@ -620,6 +631,17 @@ inline int statFile(const std::string &path, bool followSymlinks, FileStatus &ou
   const HANDLE file = ::CreateFileW(wide(path).c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                     nullptr, OPEN_EXISTING, flags, nullptr);
   if (file == INVALID_HANDLE_VALUE) return uvErrorNumber(errnoFromWin32(::GetLastError()));
+  // A character device such as NUL has no file information to query; libuv
+  // reports it as a fixed character device (fs__stat_assign_statbuf_null).
+  if (::GetFileType(file) == FILE_TYPE_CHAR) {
+    ::CloseHandle(file);
+    out = FileStatus{};
+    out.mode = static_cast<double>(0020000u | 0666u);
+    out.nlink = 1;
+    out.blksize = 4096;
+    out.rdev = static_cast<double>(0x15u << 16);  // FILE_DEVICE_NULL << 16
+    return 0;
+  }
   BY_HANDLE_FILE_INFORMATION info;
   FILE_BASIC_INFO basic;
   FILE_STANDARD_INFO standard;

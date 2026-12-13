@@ -117,7 +117,7 @@ const debianHost = {
   version: (pkg) => quietly('dpkg-query', ['-W', '-f=${Version}', pkg]),
   changelog: (pkg) => {
     try {
-      return gunzipSync(fs.readFileSync(path.join('/usr/share/doc', pkg, 'changelog.Debian.gz'))).toString('utf8')
+      return gunzipSync(fs.readFileSync(path.posix.join('/usr/share/doc', pkg, 'changelog.Debian.gz'))).toString('utf8')
     } catch {
       return null
     }
@@ -145,8 +145,28 @@ export function debianBrotliBackport(library, host = debianHost) {
     return {
       package: pkg,
       version: host.version(pkg)?.trim() || 'unknown',
-      changelog: path.join('/usr/share/doc', pkg, 'changelog.Debian.gz')
+      changelog: path.posix.join('/usr/share/doc', pkg, 'changelog.Debian.gz')
     }
   }
   return null
+}
+
+// The -fsanitize flags for a native test build. On Windows LLVM's UBSan
+// runtime only links next to ASan's (alone it leaves dbghelp and
+// continue-on-error symbols unresolved and mixes the static and DLL C
+// runtimes), so a Windows build that asks for `undefined` gets `address` too.
+export function sanitizeFlag(kinds) {
+  const wanted = new Set(kinds)
+  if (process.platform === 'win32' && wanted.has('undefined')) wanted.add('address')
+  return `-fsanitize=${[...wanted].join(',')}`
+}
+
+// The environment to run a sanitized test binary in. On Windows the ASan
+// runtime is a DLL beside clang's resource directory, found through PATH.
+export function sanitizedRunEnv(compiler = process.env.CXX ?? 'clang++') {
+  if (process.platform !== 'win32') return process.env
+  const resource = execFileSync(compiler, ['-print-resource-dir'], { encoding: 'utf8' }).trim()
+  const runtime = path.join(resource, 'lib', 'windows')
+  const key = Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH'
+  return { ...process.env, [key]: `${runtime}${path.delimiter}${process.env[key] ?? ''}` }
 }

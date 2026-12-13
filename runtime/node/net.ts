@@ -61,6 +61,8 @@ declare function __gea_node_net_resolve(
   notify: () => void
 ): number
 /** @gea-host-inert */
+declare function __gea_node_platform(): string
+/** @gea-host-inert */
 declare function __gea_node_net_resolve_count(id: number): number
 /** @gea-host-inert */
 declare function __gea_node_net_resolve_address(id: number, index: number): string
@@ -1117,7 +1119,9 @@ export class Socket extends EventEmitter {
     }
 
     let hints = options.hints ?? 0
-    if (family !== 4 && family !== 6 && hints === 0) hints = __gea_node_net_addrconfig_hint()
+    // node adds ADDRCONFIG to an unhinted lookup everywhere but Windows.
+    if (__gea_node_platform() !== 'win32' && family !== 4 && family !== 6 && hints === 0)
+      hints = __gea_node_net_addrconfig_hint()
     const lookup = options.lookup ?? reactorLookup
     if (family !== 4 && family !== 6 && options.localAddress === undefined && autoSelectFamily) {
       // Happy eyeballs: every A and AAAA record, raced.

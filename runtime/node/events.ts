@@ -226,7 +226,7 @@ export class EventEmitter {
       return
     }
     for (let index = 0; index < emitters.length; index += 1) {
-      emitters[index].setMaxListeners(n)
+      emitters[index]!.setMaxListeners(n)
     }
   }
 
@@ -268,7 +268,7 @@ export class EventEmitter {
     const groups = this.groups_
     if (groups === undefined) return undefined
     for (let i = 0; i < groups.length; i++) {
-      if (groups[i].name === name) return groups[i]
+      if (groups[i]!.name === name) return groups[i]
     }
     return undefined
   }
@@ -434,7 +434,7 @@ export class EventEmitter {
     const fns = group.fns
     for (let i = fns.length - 1; i >= 0; i--) {
       if (fns[i] === fn) {
-        const removedFn: Listener = fns[i]
+        const removedFn: Listener = fns[i]!
         this.dropEntry(group, i)
         this.notifyRemoved(name, removedFn)
         return
@@ -446,7 +446,7 @@ export class EventEmitter {
   private removeGroup(group: ListenerGroup, notify: boolean): void {
     const fns = group.fns
     for (let i = fns.length - 1; i >= 0; i--) {
-      const removedFn: Listener = fns[i]
+      const removedFn: Listener = fns[i]!
       this.dropEntry(group, i)
       if (notify) this.notifyRemoved(group.name, removedFn)
     }
@@ -457,11 +457,11 @@ export class EventEmitter {
     if (groups === undefined) return this
     if (name === undefined) {
       const snapshot: ListenerGroup[] = []
-      for (let i = 0; i < groups.length; i++) snapshot.push(groups[i])
+      for (let i = 0; i < groups.length; i++) snapshot.push(groups[i]!)
       let removeListenerGroup: ListenerGroup | undefined = undefined
       for (let i = 0; i < snapshot.length; i++) {
-        if (snapshot[i].name === 'removeListener') removeListenerGroup = snapshot[i]
-        else this.removeGroup(snapshot[i], true)
+        if (snapshot[i]!.name === 'removeListener') removeListenerGroup = snapshot[i]
+        else this.removeGroup(snapshot[i]!, true)
       }
       if (removeListenerGroup !== undefined) this.removeGroup(removeListenerGroup, false)
       return this
@@ -495,7 +495,7 @@ export class EventEmitter {
     const fns = group.fns
     const onceEntries = group.once
     if (fns.length === 1) {
-      const fn: Listener = fns[0]
+      const fn: Listener = fns[0]!
       if (onceEntries[0]) {
         this.dropEntry(group, 0)
         this.notifyRemoved(name, fn)
@@ -506,19 +506,19 @@ export class EventEmitter {
     const toRun: Listener[] = []
     let hasOnce = false
     for (let i = 0; i < fns.length; i++) {
-      toRun.push(fns[i])
+      toRun.push(fns[i]!)
       if (onceEntries[i]) hasOnce = true
     }
     if (hasOnce) {
       for (let i = fns.length - 1; i >= 0; i--) {
         if (onceEntries[i]) {
-          const removedFn: Listener = fns[i]
+          const removedFn: Listener = fns[i]!
           this.dropEntry(group, i)
           this.notifyRemoved(name, removedFn)
         }
       }
     }
-    for (let i = 0; i < toRun.length; i++) this.runListener(toRun[i], name, args)
+    for (let i = 0; i < toRun.length; i++) this.runListener(toRun[i]!, name, args)
     return true
   }
 
@@ -563,7 +563,7 @@ export class EventEmitter {
     const group = this.groupOf(name)
     if (group === undefined) return out
     const fns = group.fns
-    for (let i = 0; i < fns.length; i++) out.push(fns[i])
+    for (let i = 0; i < fns.length; i++) out.push(fns[i]!)
     return out
   }
 
@@ -587,7 +587,7 @@ export class EventEmitter {
     const out: EventName[] = []
     const groups = this.groups_
     if (groups === undefined) return out
-    for (let i = 0; i < groups.length; i++) out.push(groups[i].name)
+    for (let i = 0; i < groups.length; i++) out.push(groups[i]!.name)
     return out
   }
 
@@ -708,7 +708,7 @@ export class EventIterator {
     emitter.on(eventName, this.eventListener_)
     if (eventName !== 'error') emitter.on('error', this.errorListener_)
     const close = options.close ?? []
-    for (let index = 0; index < close.length; index++) emitter.on(close[index], this.closeListener_)
+    for (let index = 0; index < close.length; index++) emitter.on(close[index]!, this.closeListener_)
     if (options.signal !== undefined) {
       if (options.signal.aborted === true) this.fail(new Error('The operation was aborted'))
       else
@@ -722,7 +722,7 @@ export class EventIterator {
     this.emitter_.removeListener(this.eventName_, this.eventListener_)
     if (this.eventName_ !== 'error') this.emitter_.removeListener('error', this.errorListener_)
     const close = this.options_.close ?? []
-    for (let index = 0; index < close.length; index++) this.emitter_.removeListener(close[index], this.closeListener_)
+    for (let index = 0; index < close.length; index++) this.emitter_.removeListener(close[index]!, this.closeListener_)
     if (this.options_.signal !== undefined) this.options_.signal.removeEventListener('abort', this.closeListener_)
   }
 
@@ -832,7 +832,7 @@ export function setMaxListeners(n: number = 10, ...emitters: EventEmitter[]): vo
     return
   }
   for (let index = 0; index < emitters.length; index += 1) {
-    emitters[index].setMaxListeners(n)
+    emitters[index]!.setMaxListeners(n)
   }
 }
 

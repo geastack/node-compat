@@ -155,7 +155,7 @@ class HeadersImpl {
       for (const pair of init) this.set(pair[0], pair[1]);
       return;
     }
-    for (const key in init) this.set(key, init[key]);
+    for (const key in init) this.set(key, init[key]!);
   }
 
   // HeadersInit's instanceof branch supplies this native handle directly.
@@ -233,7 +233,7 @@ class HeadersImpl {
     if (names === undefined || values === undefined) return null;
     const lower = name.toLowerCase();
     for (let i = 0; i < names.length; i++) {
-      if (names[i] === lower) return values[i];
+      if (names[i] === lower) return values[i]!;
     }
     return null;
   }
@@ -276,8 +276,8 @@ class HeadersImpl {
     const values: string[] = [];
     for (let i = 0; i < oldNames.length; i++) {
       if (oldNames[i] === lower) continue;
-      names.push(oldNames[i]);
-      values.push(oldValues[i]);
+      names.push(oldNames[i]!);
+      values.push(oldValues[i]!);
     }
     this.headerNames = names;
     this.headerValues = values;
@@ -287,7 +287,7 @@ class HeadersImpl {
     const names = this.headerNames;
     const values = this.headerValues;
     if (names === undefined || values === undefined) return;
-    for (let i = 0; i < names.length; i++) callback(values[i], names[i]);
+    for (let i = 0; i < names.length; i++) callback(values[i]!, names[i]!);
   }
 
   // WHATWG iteration surface (an HTTP framework's response setter merges headers via
@@ -310,21 +310,21 @@ class HeadersImpl {
     const names = this.headerNames;
     const values = this.headerValues;
     if (names === undefined || values === undefined) return;
-    for (let i = 0; i < names.length; i++) yield [names[i], values[i]];
+    for (let i = 0; i < names.length; i++) yield [names[i]!, values[i]!];
   }
 
   keys(): HeadersIterator<string>;
   *keys(): Generator<string> {
     const names = this.headerNames;
     if (names === undefined) return;
-    for (let i = 0; i < names.length; i++) yield names[i];
+    for (let i = 0; i < names.length; i++) yield names[i]!;
   }
 
   values(): HeadersIterator<string>;
   *values(): Generator<string> {
     const values = this.headerValues;
     if (values === undefined) return;
-    for (let i = 0; i < values.length; i++) yield values[i];
+    for (let i = 0; i < values.length; i++) yield values[i]!;
   }
 
   // an HTTP framework's response setter and new-response helper both do
@@ -1018,7 +1018,7 @@ class URLSearchParams {
 
   get(name: string): string | null {
     for (let i = 0; i < this.paramNames.length; i++) {
-      if (this.paramNames[i] === name) return this.paramValues[i];
+      if (this.paramNames[i] === name) return this.paramValues[i]!;
     }
     return null;
   }
@@ -1026,7 +1026,7 @@ class URLSearchParams {
   getAll(name: string): string[] {
     const values: string[] = [];
     for (let i = 0; i < this.paramNames.length; i++) {
-      if (this.paramNames[i] === name) values.push(this.paramValues[i]);
+      if (this.paramNames[i] === name) values.push(this.paramValues[i]!);
     }
     return values;
   }
@@ -1063,24 +1063,24 @@ class URLSearchParams {
 
   forEach(callback: (value: string, key: string) => void): void {
     for (let i = 0; i < this.paramNames.length; i++) {
-      callback(this.paramValues[i], this.paramNames[i]);
+      callback(this.paramValues[i]!, this.paramNames[i]!);
     }
   }
 
   keys(): IterableIterator<string>;
   *keys(): Generator<string> {
-    for (let i = 0; i < this.paramNames.length; i++) yield this.paramNames[i];
+    for (let i = 0; i < this.paramNames.length; i++) yield this.paramNames[i]!;
   }
 
   values(): IterableIterator<string>;
   *values(): Generator<string> {
-    for (let i = 0; i < this.paramValues.length; i++) yield this.paramValues[i];
+    for (let i = 0; i < this.paramValues.length; i++) yield this.paramValues[i]!;
   }
 
   entries(): IterableIterator<[string, string]>;
   *entries(): Generator<[string, string]> {
     for (let i = 0; i < this.paramNames.length; i++) {
-      yield [this.paramNames[i], this.paramValues[i]];
+      yield [this.paramNames[i]!, this.paramValues[i]!];
     }
   }
 
@@ -1089,7 +1089,7 @@ class URLSearchParams {
   [Symbol.iterator](): IterableIterator<[string, string]>;
   *[Symbol.iterator](): Generator<[string, string]> {
     for (let i = 0; i < this.paramNames.length; i++) {
-      yield [this.paramNames[i], this.paramValues[i]];
+      yield [this.paramNames[i]!, this.paramValues[i]!];
     }
   }
 
@@ -1097,9 +1097,9 @@ class URLSearchParams {
     const parts: string[] = [];
     for (let i = 0; i < this.paramNames.length; i++) {
       parts.push(
-        this.encode(this.paramNames[i]) +
+        this.encode(this.paramNames[i]!) +
           "=" +
-          this.encode(this.paramValues[i]),
+          this.encode(this.paramValues[i]!),
       );
     }
     return parts.join("&");
@@ -1122,7 +1122,7 @@ class URL {
     const baseText = typeof base === "string" ? base : base.href;
     let full = urlText;
     if (baseText.length > 0 && urlText.indexOf("://") < 0)
-      full = baseText + urlText;
+      full = resolveUrlReference(urlText, baseText);
     this.parse(full);
   }
 
@@ -1408,6 +1408,37 @@ function isSpecialUrlScheme(protocol: string): boolean {
   );
 }
 
+// A relative reference resolved against its base, as WHATWG URL's relative
+// states do: `//host` keeps only the base's scheme, `/path` its origin, `?q`
+// its path, `#h` its path and query, and a bare path replaces the base's last
+// segment. Plain concatenation turned `new URL("../x.d.ts", import.meta.url)`
+// into `.../src/host-shims.ts../x.d.ts`, a file that never exists. Dot
+// segments are left to `parse`, which removes them for a special scheme.
+function resolveUrlReference(reference: string, base: string): string {
+  const schemeEnd = base.indexOf("://");
+  if (schemeEnd < 0) return base + reference;
+  const authorityStart = schemeEnd + 3;
+  let authorityEnd = base.length;
+  for (const stop of ["/", "?", "#"]) {
+    const at = base.indexOf(stop, authorityStart);
+    if (at >= 0 && at < authorityEnd) authorityEnd = at;
+  }
+  if (reference.startsWith("//")) return base.slice(0, schemeEnd + 1) + reference;
+  const origin = base.slice(0, authorityEnd);
+  const tail = base.slice(authorityEnd);
+  const hashAt = tail.indexOf("#");
+  const withoutHash = hashAt >= 0 ? tail.slice(0, hashAt) : tail;
+  if (reference.length === 0) return origin + withoutHash;
+  if (reference.startsWith("#")) return origin + withoutHash + reference;
+  const queryAt = withoutHash.indexOf("?");
+  const path = queryAt >= 0 ? withoutHash.slice(0, queryAt) : withoutHash;
+  if (reference.startsWith("?")) return origin + path + reference;
+  if (reference.startsWith("/")) return origin + reference;
+  const lastSlash = path.lastIndexOf("/");
+  const directory = lastSlash >= 0 ? path.slice(0, lastSlash + 1) : "/";
+  return origin + directory + reference;
+}
+
 // WHATWG URL's path state for a special scheme: a `.` segment (or `%2e`) is
 // dropped and a `..` one removes the segment before it, never above the root;
 // either one LAST leaves an empty segment behind, so `/x/..` is `/` and `/x/.`
@@ -1421,14 +1452,14 @@ function withoutDotSegments(path: string): string {
   for (let i = 1; i < input.length; i++) {
     const segment = input[i];
     const last = i === input.length - 1;
-    const lower = segment.toLowerCase();
+    const lower = segment!.toLowerCase();
     if (lower === ".." || lower === ".%2e" || lower === "%2e." || lower === "%2e%2e") {
       if (output.length > 0) output.pop();
       if (last) output.push("");
     } else if (lower === "." || lower === "%2e") {
       if (last) output.push("");
     } else {
-      output.push(segment);
+      output.push(segment!);
     }
   }
   return "/" + output.join("/");
@@ -1491,8 +1522,8 @@ class FormData {
     const values: FormDataEntryValue[] = [];
     for (let i = 0; i < this.entryNames.length; i++) {
       if (this.entryNames[i] === name) continue;
-      names.push(this.entryNames[i]);
-      values.push(this.entryValues[i]);
+      names.push(this.entryNames[i]!);
+      values.push(this.entryValues[i]!);
     }
     this.entryNames = names;
     this.entryValues = values;
@@ -1500,7 +1531,7 @@ class FormData {
 
   get(name: string): FormDataEntryValue | null {
     for (let i = 0; i < this.entryNames.length; i++) {
-      if (this.entryNames[i] === name) return this.entryValues[i];
+      if (this.entryNames[i] === name) return this.entryValues[i]!;
     }
     return null;
   }
@@ -1508,7 +1539,7 @@ class FormData {
   getAll(name: string): FormDataEntryValue[] {
     const out: FormDataEntryValue[] = [];
     for (let i = 0; i < this.entryNames.length; i++) {
-      if (this.entryNames[i] === name) out.push(this.entryValues[i]);
+      if (this.entryNames[i] === name) out.push(this.entryValues[i]!);
     }
     return out;
   }
@@ -1544,27 +1575,27 @@ class FormData {
 
   forEach(callback: (value: FormDataEntryValue, key: string) => void): void {
     for (let i = 0; i < this.entryNames.length; i++)
-      callback(this.entryValues[i], this.entryNames[i]);
+      callback(this.entryValues[i]!, this.entryNames[i]!);
   }
 
   entries(): [string, FormDataEntryValue][] {
     const out: [string, FormDataEntryValue][] = [];
     for (let i = 0; i < this.entryNames.length; i++)
-      out.push([this.entryNames[i], this.entryValues[i]]);
+      out.push([this.entryNames[i]!, this.entryValues[i]!]);
     return out;
   }
 
   keys(): string[] {
     const out: string[] = [];
     for (let i = 0; i < this.entryNames.length; i++)
-      out.push(this.entryNames[i]);
+      out.push(this.entryNames[i]!);
     return out;
   }
 
   values(): FormDataEntryValue[] {
     const out: FormDataEntryValue[] = [];
     for (let i = 0; i < this.entryValues.length; i++)
-      out.push(this.entryValues[i]);
+      out.push(this.entryValues[i]!);
     return out;
   }
 
@@ -1594,8 +1625,8 @@ class FormData {
     const boundary = "----gea-formdata-" + String(geaFormDataBoundarySerial);
     let body = "";
     for (let i = 0; i < this.entryNames.length; i++) {
-      const name = escapeMultipartQuoted(this.entryNames[i]);
-      const value = this.entryValues[i];
+      const name = escapeMultipartQuoted(this.entryNames[i]!);
+      const value = this.entryValues[i]!;
       body += "--" + boundary + "\r\n";
       if (value instanceof File) {
         body +=
@@ -1661,7 +1692,7 @@ class FormData {
 
       const name = multipartParameter(disposition, "name");
       if (
-        disposition.split(";")[0].trim().toLowerCase() !== "form-data" ||
+        disposition.split(";")[0]!.trim().toLowerCase() !== "form-data" ||
         name === null
       )
         continue;

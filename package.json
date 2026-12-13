@@ -1,6 +1,6 @@
 {
   "name": "@geastack/node-compat",
-  "version": "1.0.24",
+  "version": "1.0.25",
   "description": "The native Node.js runtime and compiler target for geatsc.",
   "type": "module",
   "license": "Apache-2.0",
@@ -33,7 +33,7 @@
     "@geastack/compiler": "^1.0.64"
   },
   "devDependencies": {
-    "@geastack/compiler": "^1.0.64"
+    "@geastack/compiler": "^1.0.95"
   },
   "dependencies": {
     "@types/node": "^22.15.3"

@@ -46,10 +46,33 @@ declare global {
 
   interface ProcessWriteStream {
     readonly fd: number
+    /** Writes `data` to the stream's descriptor and flushes it. */
+    /** @gea-host-no-property-writes */
+    write(data: string): boolean
   }
 
   interface ProcessVersions {
     readonly node: string
+  }
+
+  interface MemoryUsage {
+    rss: number
+    heapTotal: number
+    heapUsed: number
+    external: number
+    arrayBuffers: number
+  }
+
+  interface CpuUsage {
+    user: number
+    system: number
+  }
+
+  // V8's stack-depth knob, which node exposes on the Error constructor. A
+  // native build keeps no JavaScript stack to limit, so a write is accepted
+  // and changes nothing (see the plugin's `ErrorConstructor.stackTraceLimit`).
+  interface ErrorConstructor {
+    stackTraceLimit: number
   }
 
   interface HRTime {
@@ -101,7 +124,11 @@ declare global {
       /** @gea-host-no-property-writes */
       getBuiltinModule(id: string): object | undefined
       nextTick(callback: (...args: unknown[]) => void, ...args: unknown[]): void
+      readonly platform: string
       cwd(): string
+      uptime(): number
+      memoryUsage(): MemoryUsage
+      cpuUsage(previous?: CpuUsage): CpuUsage
       exit(code?: number): never
       on(event: 'exit', listener: (code: number) => void): this
       removeListener(event: 'exit', listener: (code: number) => void): this

@@ -141,9 +141,9 @@ function posixResolveAll(paths: string[]): string {
   let resolvedAbsolute = false
   for (let i = paths.length - 1; i >= -1 && !resolvedAbsolute; i -= 1) {
     const path = i >= 0 ? paths[i] : posixCwd()
-    if (path.length === 0) continue
+    if (path!.length === 0) continue
     resolvedPath = `${path}/${resolvedPath}`
-    resolvedAbsolute = path.charCodeAt(0) === FORWARD_SLASH
+    resolvedAbsolute = path!.charCodeAt(0) === FORWARD_SLASH
   }
   resolvedPath = normalizeString(resolvedPath, !resolvedAbsolute)
   if (resolvedAbsolute) return `/${resolvedPath}`
@@ -529,7 +529,7 @@ function win32ResolveAll(paths: string[]): string {
   for (let i = paths.length - 1; i >= -1; i -= 1) {
     let path: string
     if (i >= 0) {
-      path = paths[i]
+      path = paths[i]!
       if (path.length === 0) continue
     } else if (resolvedDevice.length === 0) {
       path = cwd()
@@ -570,7 +570,7 @@ function win32ResolveAll(paths: string[]): string {
           const firstPart = path.slice(2, unc[0])
           if (firstPart !== '.' && firstPart !== '?') {
             device = `\\\\${firstPart}\\${path.slice(unc[1], unc[2])}`
-            rootEnd = unc[2]
+            rootEnd = unc[2]!
           } else {
             // A device root (`\\.\PHYSICALDRIVE0`).
             device = `\\\\${firstPart}`
@@ -647,7 +647,7 @@ function win32Normalize(path: string): string {
           return `\\\\${firstPart}\\${path.slice(unc[1])}\\`
         } else {
           device = `\\\\${firstPart}\\${path.slice(unc[1], unc[2])}`
-          rootEnd = unc[2]
+          rootEnd = unc[2]!
         }
       }
     } else {
@@ -767,7 +767,7 @@ function win32Relative(from: string, to: string): string {
     const shorter = fromCount < toCount ? fromCount : toCount
     let k = 0
     for (; k < shorter; k += 1) {
-      if (fromSplit[k].toLowerCase() !== toSplit[k].toLowerCase()) break
+      if (fromSplit[k]!.toLowerCase() !== toSplit[k]!.toLowerCase()) break
     }
     if (k === 0) return toOrig
     if (k === shorter) {
@@ -859,7 +859,7 @@ function win32Dirname(path: string): string {
       if (unc !== null) {
         // A UNC root alone is its own dirname.
         if (unc[2] === len) return path
-        if (unc[2] !== unc[1]) rootEnd = offset = unc[2] + 1
+        if (unc[2] !== unc[1]) rootEnd = offset = unc[2]! + 1
       }
     }
   } else if (isWindowsDeviceRoot(code) && path.charCodeAt(1) === COLON) {
@@ -1010,7 +1010,7 @@ function win32Parse(path: string): ParsedPath {
       const unc = uncRoot(path)
       if (unc !== null) {
         if (unc[2] === len) rootEnd = unc[2]
-        else if (unc[2] !== unc[1]) rootEnd = unc[2] + 1
+        else if (unc[2] !== unc[1]) rootEnd = unc[2]! + 1
       }
     }
   } else if (isWindowsDeviceRoot(code) && path.charCodeAt(1) === COLON) {

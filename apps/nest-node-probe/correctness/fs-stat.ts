@@ -1,4 +1,5 @@
 import { existsSync, promises as fsPromises, stat, statSync, Stats } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 
 interface StatsReport {
   dev: number
@@ -81,7 +82,8 @@ function errorReport(error: unknown): ErrorReport {
 
 const file = 'apps/nest-node-probe/correctness/fs-stat.ts'
 const directory = 'runtime/node'
-const device = '/dev/null'
+// The null device: a character device on every platform, spelled per platform.
+const device = process.platform === 'win32' ? '\\\\.\\NUL' : '/dev/null'
 const missing = 'apps/nest-node-probe/correctness/does-not-exist'
 const notDirectory = 'apps/nest-node-probe/correctness/fs-stat.ts/child'
 
@@ -89,7 +91,7 @@ async function main(): Promise<void> {
   console.log(JSON.stringify(report(statSync(file))))
   console.log(JSON.stringify(report(statSync(directory))))
   console.log(JSON.stringify(report(statSync(device), true)))
-  console.log(JSON.stringify(report(statSync(new URL(`file://${process.cwd()}/${file}`)))))
+  console.log(JSON.stringify(report(statSync(pathToFileURL(`${process.cwd()}/${file}`)))))
   console.log(existsSync(file), existsSync(missing))
 
   for (const path of [missing, notDirectory]) {
