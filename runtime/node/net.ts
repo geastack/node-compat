@@ -488,6 +488,7 @@ export class Socket extends EventEmitter {
   private constructorKeepAliveInitialDelay_: number
   private paused_: boolean
   private pendingChunks_: Buffer[]
+  private heldEvents_: number[]
   private encoding_: BufferEncoding | ''
   private pendingWriteCallbacks_: SocketWriteCallback[]
   private pendingFinishCallbacks_: (() => void)[]
@@ -538,6 +539,7 @@ export class Socket extends EventEmitter {
     this.constructorKeepAliveInitialDelay_ = options.keepAliveInitialDelay ?? 0
     this.paused_ = false
     this.pendingChunks_ = []
+    this.heldEvents_ = []
     this.encoding_ = ''
     this.pendingWriteCallbacks_ = []
     this.pendingFinishCallbacks_ = []
@@ -809,6 +811,7 @@ export class Socket extends EventEmitter {
       const chunk = this.pendingChunks_.shift()
       if (chunk !== undefined) this.deliverChunk(chunk)
     }
+    if (!this.paused_ && this.heldEvents_.length > 0) this.dispatchNativeEvents()
     return this
   }
 
@@ -916,6 +919,8 @@ export class Socket extends EventEmitter {
     this.clearSocketTimeout()
     this.bufferSize = 0
     this.abandonAttempts()
+    this.pendingChunks_ = []
+    this.heldEvents_ = []
     if (error !== undefined) this.emit('error', error)
     if (this.nativeId_ !== 0) __gea_node_net_destroy(this.nativeId_)
     queueMicrotask(() => this.emitClose())
@@ -992,8 +997,13 @@ export class Socket extends EventEmitter {
 
   private dispatchNativeEvents(): void {
     while (true) {
-      const event = __gea_node_net_next_event(this.nativeId_)
+      const replay = this.pendingChunks_.length === 0 && this.heldEvents_.length > 0
+      const event = replay ? (this.heldEvents_.shift() ?? 0) : __gea_node_net_next_event(this.nativeId_)
       if (event === 0) return
+      if ((event === EVENT_END || event === EVENT_CLOSE) && this.pendingChunks_.length > 0) {
+        this.heldEvents_.push(event)
+        continue
+      }
       if (event === EVENT_CONNECT) {
         this.emitConnected()
       } else if (event === EVENT_DATA) {
@@ -1005,6 +1015,9 @@ export class Socket extends EventEmitter {
       } else if (event === EVENT_ERROR) {
         this.connecting = false
         this.pending = false
+        this.destroyed = true
+        this.pendingChunks_ = []
+        this.heldEvents_ = []
         const error = this.nativeError(this.nativeId_, this.remoteAddress, this.remotePort)
         this.flushWriteCallbacks(error)
         this.emit('error', error)
