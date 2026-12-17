@@ -1670,6 +1670,7 @@ public:
     endRequested_ = true;
     finishWriteSideIfReady();
     if (!events_.empty()) notifySoon();
+    if (closing_) loop_.close(this);
   }
 
   void destroy() {
