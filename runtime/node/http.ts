@@ -302,10 +302,9 @@ export class Socket extends NetSocket {
   // no such property, which reads the same falsy way.
   readonly encrypted: boolean = false
 
-  // `connId` 0 is "no connection": net.Socket's constructor leaves the handle `opening` and
-  // neither readable nor writable, and only its own connect path flips those. A Socket built for
-  // an accepted HTTP connection is already open, so it reports what net.Socket reports once
-  // connected; `destroy()` below reverses it the way net.Socket's does.
+  // `connId` 0 is "no connection": the Socket keeps what net.Socket's constructor reports. A
+  // Socket built for an accepted HTTP connection is already open, so it reports what net.Socket
+  // reports once connected; `destroy()` below reverses it the way net.Socket's does.
   constructor(connId: number = 0) {
     super()
     this.connId_ = connId
@@ -314,7 +313,6 @@ export class Socket extends NetSocket {
       const open = __gea_http_connection_open(connId)
       this.pending = false
       this.destroyed = !open
-      this.readyState = open ? 'open' : 'closed'
       this.readable = open
       this.writable = open
     }
@@ -357,7 +355,6 @@ export class Socket extends NetSocket {
     if (this.destroyed) return
     this.destroyed = true
     this.pending = false
-    this.readyState = 'closed'
     this.readable = false
     this.writable = false
     queueMicrotask(() => this.emit('close', false))

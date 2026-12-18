@@ -53,7 +53,7 @@ if (mode === 'ip') {
   console.log(`execArgv:${process.execArgv.length}`)
 } else if (mode === 'constructor-only') {
   const socket = new Socket()
-  if (socket.connecting || socket.destroyed || !socket.pending || socket.readyState !== 'opening') {
+  if (socket.connecting || socket.destroyed || !socket.pending || !socket.readable || !socket.writable || socket.readyState !== 'open') {
     throw new Error('new Socket() must create an idle, pending socket')
   }
   console.log('node-net-constructor-idle-ok')
