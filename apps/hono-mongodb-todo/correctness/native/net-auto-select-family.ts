@@ -104,8 +104,14 @@ const steps: ((next: () => void) => void)[] = [
   },
   // Explicit option plus a custom attempt timeout (clamped to >= 10).
   (next) => {
-    const socket = connect({ host: 'localhost', port: listenPort, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 1 })
-    watchAttempts('auto-timeout', socket)
+    const lookup: LookupFunction = (_hostname, _options, callback) => {
+      const addresses: LookupAddress[] = [
+        { address: '::1', family: 6 },
+        { address: '127.0.0.1', family: 4 }
+      ]
+      callback(null, addresses)
+    }
+    const socket = connect({ host: 'localhost', port: listenPort, lookup, autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 1 })
     expectConnect('auto-timeout', socket, next)
   },
   // Pinned family: only the A record is resolved.
@@ -186,7 +192,10 @@ const steps: ((next: () => void) => void)[] = [
   },
   // autoSelectFamily: false tries the first address only -- ::1, refused.
   (next) => {
-    const socket = connect({ host: 'localhost', port: listenPort, autoSelectFamily: false })
+    const lookup: LookupFunction = (_hostname, _options, callback) => {
+      callback(null, '::1', 6)
+    }
+    const socket = connect({ host: 'localhost', port: listenPort, lookup, autoSelectFamily: false })
     watchAttempts('no-auto', socket)
     expectError('no-auto', socket, next)
   },
