@@ -3,6 +3,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import http from 'node:http'
 import { resolve } from 'node:path'
+import { waitForListening } from './wait-for-listening.mjs'
 
 // Concurrent requests whose async handlers wait on each other through a shared
 // one-slot resource (`apps/http-overlapping-awaits/server.ts`). A native build
@@ -20,10 +21,10 @@ execFileSync(process.execPath, [resolve(root, 'scripts/build.mjs'), 'server.ts',
 })
 
 const port = 3314
-const server = spawn(resolve(app, exe), [], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' })
-const stopped = once(server, 'exit')
+const server = spawn(resolve(app, exe), [], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'ignore', 'pipe'] })
+const stopped = once(server, 'exit').catch(() => {})
 try {
-  await new Promise((accept) => setTimeout(accept, 500))
+  await waitForListening(server, port, 30000)
   // No keep-alive: each request is its own connection, so the requests really
   // do arrive while the first handler is still awaiting.
   const get = (path) =>
