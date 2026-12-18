@@ -20,10 +20,17 @@ execFileSync(process.execPath, [resolve(root, 'scripts/build.mjs'), 'server.ts',
 })
 
 const port = 3314
-const server = spawn(resolve(app, exe), [], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' })
+const server = spawn(resolve(app, exe), [], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'ignore'] })
 const stopped = once(server, 'exit')
 try {
-  await new Promise((accept) => setTimeout(accept, 500))
+  await new Promise((accept, reject) => {
+    let output = ''
+    server.stdout.on('data', (chunk) => {
+      output += chunk
+      if (output.includes(`listening on http://127.0.0.1:${port}`)) accept()
+    })
+    server.once('exit', (code, signal) => reject(new Error(`server exited (${code ?? signal}) before listening: ${output}`)))
+  })
   // No keep-alive: each request is its own connection, so the requests really
   // do arrive while the first handler is still awaiting.
   const get = (path) =>
