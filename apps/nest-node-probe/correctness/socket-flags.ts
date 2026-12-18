@@ -1,7 +1,7 @@
 import * as net from 'node:net'
 
 const show = (label: string, socket: net.Socket): void => {
-  console.log(`${label} readable=${socket.readable} writable=${socket.writable}`)
+  console.log(`${label} readyState=${socket.readyState} readable=${socket.readable} writable=${socket.writable}`)
 }
 
 const server = net.createServer((connection: net.Socket) => {
@@ -17,9 +17,36 @@ const endWhileConnecting = (port: number): void => {
   socket.on('connect', () => show('connected after end', socket))
   socket.on('close', () => {
     show('closed after end', socket)
-    server.close()
+    server.close(() => refused(port))
   })
   socket.resume()
+}
+
+const refused = (port: number): void => {
+  const socket = net.createConnection(port, '127.0.0.1')
+  socket.on('error', () => show('refused error', socket))
+  socket.on('close', () => {
+    show('refused closed', socket)
+    reset()
+  })
+}
+
+const reset = (): void => {
+  const resetting = net.createServer((connection: net.Socket) => {
+    connection.on('error', () => {})
+    setTimeout(() => connection.resetAndDestroy(), 50)
+  })
+  resetting.listen(0, '127.0.0.1', () => {
+    const address = resetting.address()
+    const port = typeof address === 'object' && address !== null ? address.port : 0
+    const socket = net.createConnection(port, '127.0.0.1')
+    socket.on('error', () => show('reset error', socket))
+    socket.on('close', () => {
+      show('reset closed', socket)
+      resetting.close()
+    })
+    socket.resume()
+  })
 }
 
 server.listen(0, '127.0.0.1', () => {
