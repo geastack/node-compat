@@ -332,6 +332,11 @@ export const intrinsics = {
     returnType: 'void',
     decl: 'void __gea_http_serve(double port, const gea_cpp_value& handler);'
   },
+  __gea_http_listen: {
+    emit: '__gea_http_listen',
+    returnType: 'double',
+    decl: 'double __gea_http_listen(double port, const gea_cpp_value& onListening, const gea_cpp_value& handler);'
+  },
   __gea_http_write: {
     emit: '__gea_http_write',
     returnType: 'void',
@@ -438,7 +443,7 @@ export const intrinsics = {
   __gea_http_stop: {
     emit: '__gea_http_stop',
     returnType: 'void',
-    decl: 'void __gea_http_stop();'
+    decl: 'void __gea_http_stop(double listener);'
   },
   // Real reactor-integrated delayed timers (the runtime's standalone fallback
   // degrades a setTimeout delay to an immediate microtask).
