@@ -47,6 +47,7 @@
     "node": ">=22.15.0"
   },
   "scripts": {
+    "ci:test": "npm run test:package && node scripts/check-routes.mjs",
     "test:package": "node --test scripts/test-package.mjs"
   }
 }
