@@ -923,7 +923,7 @@ export class Socket extends EventEmitter {
     this.clearSocketTimeout()
     this.bufferSize = 0
     this.abandonAttempts()
-    this.pendingChunks_ = []
+    if (this.pendingChunks_.length > 0) this.pendingChunks_ = []
     this.endPending_ = false
     this.closePending_ = false
     if (error !== undefined) this.emit('error', error)
@@ -1024,7 +1024,7 @@ export class Socket extends EventEmitter {
         this.connecting = false
         this.pending = false
         this.destroyed = true
-        this.pendingChunks_ = []
+        if (this.pendingChunks_.length > 0) this.pendingChunks_ = []
         this.endPending_ = false
         this.closePending_ = false
         const error = this.nativeError(this.nativeId_, this.remoteAddress, this.remotePort)
