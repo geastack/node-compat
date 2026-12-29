@@ -72,6 +72,62 @@ const pauseAfterFirstChunk = (port: number, label: string, settle: (socket: net.
   })
 }
 
+const pausedAgainWhileDraining = (port: number, next: () => void): void => {
+  const socket = net.createConnection(port, '127.0.0.1')
+  let bytes = 0
+  let pauses = 0
+  let ended = false
+  socket.on('error', () => {})
+  socket.once('connect', () => {
+    socket.pause()
+    setTimeout(() => socket.resume(), 300)
+  })
+  socket.on('data', (chunk: Buffer) => {
+    bytes += chunk.length
+    if (pauses === 2) return
+    pauses += 1
+    socket.pause()
+    setTimeout(() => {
+      console.log(`repaused ${pauses}: ended=${ended} all=${bytes === total}`)
+      socket.resume()
+    }, 300)
+  })
+  socket.on('end', () => {
+    ended = true
+    console.log(`repaused end: all=${bytes === total}`)
+  })
+  socket.on('close', () => {
+    console.log(`repaused close: ended=${ended}`)
+    next()
+  })
+}
+
+const resumedByItsEndListener = (port: number, next: () => void): void => {
+  const socket = net.createConnection(port, '127.0.0.1')
+  let paused = false
+  socket.on('error', () => {})
+  socket.once('connect', () => {
+    socket.end()
+    socket.pause()
+    setTimeout(() => socket.resume(), 300)
+  })
+  socket.on('data', () => {
+    if (paused) return
+    paused = true
+    socket.pause()
+    setTimeout(() => socket.resume(), 300)
+  })
+  socket.on('end', () => {
+    console.log('nested first end')
+    socket.resume()
+  })
+  socket.on('end', () => console.log('nested second end'))
+  socket.on('close', () => {
+    console.log('nested close')
+    next()
+  })
+}
+
 server.listen(0, '127.0.0.1', () => {
   const address = server.address()
   const port = typeof address === 'object' && address !== null ? address.port : 0
@@ -90,7 +146,7 @@ server.listen(0, '127.0.0.1', () => {
             const resettingPort = typeof resettingAddress === 'object' && resettingAddress !== null ? resettingAddress.port : 0
             pausedThroughReset(resettingPort, () => {
               resetting.close()
-              server.close()
+              pausedAgainWhileDraining(port, () => resumedByItsEndListener(port, () => server.close()))
             })
           })
       )

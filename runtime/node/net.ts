@@ -483,12 +483,14 @@ export class Socket extends EventEmitter {
   private pipeTarget_: Writable | Duplex | null
   private timeoutHandle_: Timeout | null
   private closeEmitted_: boolean
+  private endPending_: boolean
+  private closePending_: boolean
+  private replaying_: boolean
   private constructorNoDelay_: boolean
   private constructorKeepAlive_: boolean
   private constructorKeepAliveInitialDelay_: number
   private paused_: boolean
   private pendingChunks_: Buffer[]
-  private heldEvents_: number[]
   private encoding_: BufferEncoding | ''
   private pendingWriteCallbacks_: SocketWriteCallback[]
   private pendingFinishCallbacks_: (() => void)[]
@@ -534,12 +536,14 @@ export class Socket extends EventEmitter {
     this.pipeTarget_ = null
     this.timeoutHandle_ = null
     this.closeEmitted_ = false
+    this.endPending_ = false
+    this.closePending_ = false
+    this.replaying_ = false
     this.constructorNoDelay_ = options.noDelay ?? false
     this.constructorKeepAlive_ = options.keepAlive ?? false
     this.constructorKeepAliveInitialDelay_ = options.keepAliveInitialDelay ?? 0
     this.paused_ = false
     this.pendingChunks_ = []
-    this.heldEvents_ = []
     this.encoding_ = ''
     this.pendingWriteCallbacks_ = []
     this.pendingFinishCallbacks_ = []
@@ -811,7 +815,7 @@ export class Socket extends EventEmitter {
       const chunk = this.pendingChunks_.shift()
       if (chunk !== undefined) this.deliverChunk(chunk)
     }
-    if (!this.paused_ && this.heldEvents_.length > 0) this.dispatchNativeEvents()
+    this.replayHeldEvents()
     return this
   }
 
@@ -920,7 +924,8 @@ export class Socket extends EventEmitter {
     this.bufferSize = 0
     this.abandonAttempts()
     this.pendingChunks_ = []
-    this.heldEvents_ = []
+    this.endPending_ = false
+    this.closePending_ = false
     if (error !== undefined) this.emit('error', error)
     if (this.nativeId_ !== 0) __gea_node_net_destroy(this.nativeId_)
     queueMicrotask(() => this.emitClose())
@@ -997,11 +1002,14 @@ export class Socket extends EventEmitter {
 
   private dispatchNativeEvents(): void {
     while (true) {
-      const replay = this.pendingChunks_.length === 0 && this.heldEvents_.length > 0
-      const event = replay ? (this.heldEvents_.shift() ?? 0) : __gea_node_net_next_event(this.nativeId_)
+      const event = __gea_node_net_next_event(this.nativeId_)
       if (event === 0) return
-      if ((event === EVENT_END || event === EVENT_CLOSE) && this.pendingChunks_.length > 0) {
-        this.heldEvents_.push(event)
+      if (event === EVENT_END && this.pendingChunks_.length > 0) {
+        this.endPending_ = true
+        continue
+      }
+      if (event === EVENT_CLOSE && (this.pendingChunks_.length > 0 || this.endPending_ || this.replaying_)) {
+        this.closePending_ = true
         continue
       }
       if (event === EVENT_CONNECT) {
@@ -1017,16 +1025,13 @@ export class Socket extends EventEmitter {
         this.pending = false
         this.destroyed = true
         this.pendingChunks_ = []
-        this.heldEvents_ = []
+        this.endPending_ = false
+        this.closePending_ = false
         const error = this.nativeError(this.nativeId_, this.remoteAddress, this.remotePort)
         this.flushWriteCallbacks(error)
         this.emit('error', error)
       } else if (event === EVENT_CLOSE) {
-        this.connecting = false
-        this.pending = false
-        this.destroyed = true
-        this.readyState = 'closed'
-        this.emitClose()
+        this.closeFromPeer()
       } else if (event === EVENT_DRAIN) {
         this.bufferSize = __gea_node_net_buffer_size(this.nativeId_)
         this.flushWriteCallbacks()
@@ -1037,10 +1042,40 @@ export class Socket extends EventEmitter {
         this.emit('finish')
         if (this.destroyAfterFinish_) this.destroy()
       } else if (event === EVENT_END) {
-        if (this.readyState !== 'readOnly') this.readyState = 'writeOnly'
-        this.emit('end')
-        if (!this.destroyed && this.readyState === 'writeOnly') this.end()
+        this.endFromPeer()
       }
+    }
+  }
+
+  private endFromPeer(): void {
+    if (this.readyState !== 'readOnly') this.readyState = 'writeOnly'
+    this.emit('end')
+    if (!this.destroyed && this.readyState === 'writeOnly') this.end()
+  }
+
+  private closeFromPeer(): void {
+    this.connecting = false
+    this.pending = false
+    this.destroyed = true
+    this.readyState = 'closed'
+    this.emitClose()
+  }
+
+  private replayHeldEvents(): void {
+    if (this.replaying_ || this.paused_ || this.pendingChunks_.length > 0) return
+    if (!this.endPending_ && !this.closePending_) return
+    this.replaying_ = true
+    try {
+      if (this.endPending_) {
+        this.endPending_ = false
+        this.endFromPeer()
+      }
+      if (this.closePending_) {
+        this.closePending_ = false
+        this.closeFromPeer()
+      }
+    } finally {
+      this.replaying_ = false
     }
   }
 
