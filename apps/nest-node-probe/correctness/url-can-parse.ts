@@ -113,7 +113,20 @@ const single: string[] = [
   'http://%zz.com',
   'http://012.1.1.1',
   'http://1.1.1.0x',
-  'http://999999999999'
+  'http://999999999999',
+  'https://%C2%AD',
+  'https://%E2%80%8D',
+  'https://%E2%80%8C',
+  'https://%EF%BB%BF',
+  'https://%EF%B8%8F',
+  'https://a%C2%ADb.com',
+  'https://a%E2%80%8Db.com',
+  'https://%E0%A4%95%E0%A5%8D%E2%80%8D%E0%A4%B7.com',
+  'https://%F3%A0%84%80',
+  'https://\u00AD',
+  'https://\u200D',
+  'https://b%C3%BCcher.de',
+  'https://bücher.de/a'
 ]
 const pairs: [string, string][] = [
   ['/users/1', 'http://example.com'],

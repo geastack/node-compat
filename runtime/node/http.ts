@@ -486,6 +486,9 @@ export class IncomingMessage extends Readable {
     this.httpVersion = httpVersion === 'HTTP/1.0' ? '1.0' : httpVersion === 'HTTP/1.1' ? '1.1' : httpVersion
     this.httpVersionMinor = this.httpVersion === '1.0' ? 0 : 1
     this.rawHead_ = rawHead
+    this.rawHeaders_ = undefined
+    const seen = this.headersMap_
+    if (seen !== undefined) this.readHeadInto(seen)
     // Node's `complete` means "the parser has seen the whole message", not
     // "the app has drained it": for a body-less GET it is already true inside
     // the 'request' listener. The reactor only dispatches once the full body is
@@ -556,32 +559,36 @@ export class IncomingMessage extends Readable {
     let headers = this.headersMap_
     if (headers === undefined) {
       headers = {}
-      const raw = this.rawHeaders_
-      if (raw !== undefined) {
-        for (let i = 0; i + 1 < raw.length; i += 2) addIncomingHeader(headers, lowerHeaderName(raw[i]), raw[i + 1])
-      } else {
-        // Straight off the head: an HTTP framework's Node server adapter reads `headers.host` on
-        // every request, and going through `rawHeaders` built an array of every
-        // name and value only to copy each one again into this map.
-        const head = this.rawHead_
-        let pos = 0
-        while (pos < head.length) {
-          let eol = head.indexOf('\r\n', pos)
-          if (eol < 0) eol = head.length
-          const lineStart = pos
-          pos = eol + 2
-          const colon = head.indexOf(':', lineStart)
-          if (colon <= lineStart || colon >= eol) continue
-          let valueStart = colon + 1
-          while (valueStart < eol && (head[valueStart] === ' ' || head[valueStart] === '\t')) valueStart++
-          let valueEnd = eol
-          while (valueEnd > valueStart && (head[valueEnd - 1] === ' ' || head[valueEnd - 1] === '\t')) valueEnd--
-          addIncomingHeader(headers, lowerHeaderName(head.substring(lineStart, colon)), head.substring(valueStart, valueEnd))
-        }
-      }
+      this.readHeadInto(headers)
       this.headersMap_ = headers
     }
     return headers
+  }
+
+  private readHeadInto(headers: IncomingHttpHeaders): void {
+    const raw = this.rawHeaders_
+    if (raw !== undefined) {
+      for (let i = 0; i + 1 < raw.length; i += 2) addIncomingHeader(headers, lowerHeaderName(raw[i]), raw[i + 1])
+    } else {
+      // Straight off the head: an HTTP framework's Node server adapter reads `headers.host` on
+      // every request, and going through `rawHeaders` built an array of every
+      // name and value only to copy each one again into this map.
+      const head = this.rawHead_
+      let pos = 0
+      while (pos < head.length) {
+        let eol = head.indexOf('\r\n', pos)
+        if (eol < 0) eol = head.length
+        const lineStart = pos
+        pos = eol + 2
+        const colon = head.indexOf(':', lineStart)
+        if (colon <= lineStart || colon >= eol) continue
+        let valueStart = colon + 1
+        while (valueStart < eol && (head[valueStart] === ' ' || head[valueStart] === '\t')) valueStart++
+        let valueEnd = eol
+        while (valueEnd > valueStart && (head[valueEnd - 1] === ' ' || head[valueEnd - 1] === '\t')) valueEnd--
+        addIncomingHeader(headers, lowerHeaderName(head.substring(lineStart, colon)), head.substring(valueStart, valueEnd))
+      }
+    }
   }
 
   // Readable's own `newListenerAdded` resumes (synchronously) the instant a 'data' listener is

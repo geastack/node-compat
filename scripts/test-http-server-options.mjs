@@ -20,7 +20,7 @@ execFileSync(process.execPath, [resolve(root, 'scripts/build.mjs'), source, '--o
 
 const get = (port, path) =>
   new Promise((accept, reject) => {
-    const req = http.request({ hostname: '127.0.0.1', port, path, method: path === '/head' ? 'HEAD' : 'GET', agent: false, timeout: 5000 }, (res) => {
+    const req = http.request({ hostname: '127.0.0.1', port, path, method: path === '/head' ? 'HEAD' : 'GET', agent: false, timeout: 5000, headers: { 'X-Probe': 'sent' } }, (res) => {
       let body = ''
       res.setEncoding('utf8')
       res.on('error', reject)
@@ -76,8 +76,8 @@ const stop = async (child, closed, failed) => {
   }
 }
 
-const serve = async (command, args, port) => {
-  const child = spawn(command, args, { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'inherit'] })
+const serve = async (command, args, port, reads) => {
+  const child = spawn(command, args, { cwd: root, env: { ...process.env, PORT: String(port), PROBE_READS: reads }, stdio: ['ignore', 'pipe', 'inherit'] })
   const closed = once(child, 'close')
   let failed = false
   try {
@@ -94,11 +94,14 @@ const serve = async (command, args, port) => {
   }
 }
 
-const expected = await serve(process.execPath, ['--experimental-strip-types', source], 3316)
-const actual = await serve(executable, [], 3317)
-for (const [i, path] of paths.entries()) {
-  assert.deepEqual(actual[i], expected[i], `${path}\n--- node\n${JSON.stringify(expected[i])}\n--- compiled\n${JSON.stringify(actual[i])}`)
+const variants = ['nothing', 'headers', 'rawHeaders']
+for (const reads of variants) {
+  const expected = await serve(process.execPath, ['--experimental-strip-types', source], 3316, reads)
+  const actual = await serve(executable, [], 3317, reads)
+  for (const [i, path] of paths.entries()) {
+    assert.deepEqual(actual[i], expected[i], `${reads} ${path}\n--- node\n${JSON.stringify(expected[i])}\n--- compiled\n${JSON.stringify(actual[i])}`)
+  }
+  assert.match(expected[0].body, /^request true true\nresponse true true\nreq true \/\n/)
+  assert.match(expected[0].body, /\nheader sent raw X-Probe=sent of \d+\nkept true\nconstructed true true\n$/)
 }
-assert.match(expected[0].body, /^request true true\nresponse true true\nreq true \/\n/)
-assert.match(expected[0].body, /\nconstructed true true\n$/)
-console.log(`HTTP_SERVER_OPTIONS_PARITY_OK:${paths.length}`)
+console.log(`HTTP_SERVER_OPTIONS_PARITY_OK:${paths.length * variants.length}`)

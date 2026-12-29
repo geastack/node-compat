@@ -1,14 +1,17 @@
-import { createServer, IncomingMessage, ServerResponse, type ServerOptions } from 'node:http'
+import { createServer, IncomingMessage, ServerResponse, type IncomingHttpHeaders, type ServerOptions } from 'node:http'
 import type { Socket } from 'node:net'
 import { env } from 'node:process'
 
 class AppRequest extends IncomingMessage {
   params: { [name: string]: string } = {}
   readonly constructedWith: Socket
+  readonly headersAtConstruction: IncomingHttpHeaders | undefined
 
   constructor(socket: Socket) {
     super(socket)
     this.constructedWith = socket
+    if (env.PROBE_READS === 'headers') this.headersAtConstruction = this.headers
+    if (env.PROBE_READS === 'rawHeaders') void this.rawHeaders
   }
 
   get path(): string {
@@ -39,6 +42,7 @@ const server = createServer({ IncomingMessage: AppRequest, ServerResponse: AppRe
   const req = incoming as AppRequest
   const res = outgoing as AppResponse
   req.params = { path: req.path }
+  const rawAt = req.rawHeaders.indexOf('X-Probe')
   const lines = [
     `request ${req instanceof AppRequest} ${req instanceof IncomingMessage}`,
     `response ${res instanceof AppResponse} ${res instanceof ServerResponse}`,
@@ -47,6 +51,8 @@ const server = createServer({ IncomingMessage: AppRequest, ServerResponse: AppRe
     `headersSent ${res.headersSent}`,
     `plain ${plainOptions.ServerResponse === PlainResponse}`,
     `socket ${req.socket.writable} ${req.socket.readable} ${req.socket.destroyed} ${res.socket === req.socket}`,
+    `header ${req.headers['x-probe']} raw ${req.rawHeaders[rawAt]}=${req.rawHeaders[rawAt + 1]} of ${req.rawHeaders.length}`,
+    `kept ${req.headersAtConstruction === undefined || req.headersAtConstruction === req.headers}`,
     `constructed ${req.constructedWith === req.socket} ${res.constructedWith === req}`
   ]
   res.sendText(lines.join('\n') + '\n')

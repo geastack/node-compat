@@ -1698,15 +1698,39 @@ function percentDecodedUrlText(text: string): string {
 }
 
 function compatibilityMappedHostOf(host: string): string {
-  return host.normalize("NFKC").split("\u3002").join(".");
+  let kept = "";
+  for (let i = 0; i < host.length; i++) {
+    const isVariationSupplement = host.charCodeAt(i) === 0xdb40 && isVariationSupplementTail(host.charCodeAt(i + 1));
+    if (isVariationSupplement) i++;
+    else if (!isIgnoredHostCode(host.charCodeAt(i))) kept += host.charAt(i);
+  }
+  return kept.normalize("NFKC").split("\u3002").join(".");
+}
+
+function isVariationSupplementTail(code: number): boolean {
+  return code >= 0xdd00 && code <= 0xddef;
+}
+
+function isIgnoredHostCode(code: number): boolean {
+  if (code < 0xad) return false;
+  return (
+    code === 0xad || code === 0x34f || (code >= 0x180b && code <= 0x180d) || code === 0x180f || code === 0x200b ||
+    code === 0x2060 || code === 0x2064 || (code >= 0xfe00 && code <= 0xfe0f) || code === 0xfeff
+  );
+}
+
+function isMisplacedHostJoiner(host: string, at: number): boolean {
+  const code = host.charCodeAt(at);
+  if (code !== 0x200c && code !== 0x200d) return false;
+  return at === 0 || host.charCodeAt(at - 1) < 0x80;
 }
 
 function isValidUrlDomain(host: string): boolean {
   const decoded = compatibilityMappedHostOf(percentDecodedUrlText(host));
-  if (decoded.indexOf("\uFFFD") >= 0) return false;
+  if (decoded.length === 0 || decoded.indexOf("\uFFFD") >= 0) return false;
   for (let i = 0; i < decoded.length; i++) {
     const code = decoded.charCodeAt(i);
-    if (code <= 0x20 || code === 0x7f) return false;
+    if (code <= 0x20 || code === 0x7f || isMisplacedHostJoiner(decoded, i)) return false;
     const ch = decoded.charAt(i);
     if (
       ch === "#" || ch === "%" || ch === "/" || ch === ":" || ch === "<" || ch === ">" || ch === "?" ||
