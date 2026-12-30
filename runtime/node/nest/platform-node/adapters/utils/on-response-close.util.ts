@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'http';
 import { finished } from 'stream';
 
 type Listener = () => void;
@@ -29,7 +30,7 @@ function isConnection(socket: unknown): socket is Connection {
  * are out, it has no socket, and it gets no "close" when the connection goes.
  */
 export function onResponseClose(
-  response: NodeJS.WritableStream & { req?: { socket?: unknown } },
+  response: ServerResponse,
   listener: Listener,
 ): void {
   let listeners: Set<Listener> | undefined;
