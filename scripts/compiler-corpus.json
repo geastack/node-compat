@@ -1,0 +1,5 @@
+{
+  "fastify": "apps/fastify-hello/server.ts",
+  "hono": "apps/hono-hello/server.ts",
+  "mongodb": "apps/hono-mongodb-todo/server.ts"
+}
