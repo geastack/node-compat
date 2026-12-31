@@ -483,6 +483,9 @@ export class Socket extends EventEmitter {
   private pipeTarget_: Writable | Duplex | null
   private timeoutHandle_: Timeout | null
   private closeEmitted_: boolean
+  private endPending_: boolean
+  private closePending_: boolean
+  private replaying_: boolean
   private constructorNoDelay_: boolean
   private constructorKeepAlive_: boolean
   private constructorKeepAliveInitialDelay_: number
@@ -533,6 +536,9 @@ export class Socket extends EventEmitter {
     this.pipeTarget_ = null
     this.timeoutHandle_ = null
     this.closeEmitted_ = false
+    this.endPending_ = false
+    this.closePending_ = false
+    this.replaying_ = false
     this.constructorNoDelay_ = options.noDelay ?? false
     this.constructorKeepAlive_ = options.keepAlive ?? false
     this.constructorKeepAliveInitialDelay_ = options.keepAliveInitialDelay ?? 0
@@ -809,6 +815,7 @@ export class Socket extends EventEmitter {
       const chunk = this.pendingChunks_.shift()
       if (chunk !== undefined) this.deliverChunk(chunk)
     }
+    this.replayHeldEvents()
     return this
   }
 
@@ -916,6 +923,9 @@ export class Socket extends EventEmitter {
     this.clearSocketTimeout()
     this.bufferSize = 0
     this.abandonAttempts()
+    if (this.pendingChunks_.length > 0) this.pendingChunks_ = []
+    this.endPending_ = false
+    this.closePending_ = false
     if (error !== undefined) this.emit('error', error)
     if (this.nativeId_ !== 0) __gea_node_net_destroy(this.nativeId_)
     queueMicrotask(() => this.emitClose())
@@ -994,6 +1004,14 @@ export class Socket extends EventEmitter {
     while (true) {
       const event = __gea_node_net_next_event(this.nativeId_)
       if (event === 0) return
+      if (event === EVENT_END && this.pendingChunks_.length > 0) {
+        this.endPending_ = true
+        continue
+      }
+      if (event === EVENT_CLOSE && (this.pendingChunks_.length > 0 || this.endPending_ || this.replaying_)) {
+        this.closePending_ = true
+        continue
+      }
       if (event === EVENT_CONNECT) {
         this.emitConnected()
       } else if (event === EVENT_DATA) {
@@ -1005,15 +1023,15 @@ export class Socket extends EventEmitter {
       } else if (event === EVENT_ERROR) {
         this.connecting = false
         this.pending = false
+        this.destroyed = true
+        if (this.pendingChunks_.length > 0) this.pendingChunks_ = []
+        this.endPending_ = false
+        this.closePending_ = false
         const error = this.nativeError(this.nativeId_, this.remoteAddress, this.remotePort)
         this.flushWriteCallbacks(error)
         this.emit('error', error)
       } else if (event === EVENT_CLOSE) {
-        this.connecting = false
-        this.pending = false
-        this.destroyed = true
-        this.readyState = 'closed'
-        this.emitClose()
+        this.closeFromPeer()
       } else if (event === EVENT_DRAIN) {
         this.bufferSize = __gea_node_net_buffer_size(this.nativeId_)
         this.flushWriteCallbacks()
@@ -1024,10 +1042,40 @@ export class Socket extends EventEmitter {
         this.emit('finish')
         if (this.destroyAfterFinish_) this.destroy()
       } else if (event === EVENT_END) {
-        if (this.readyState !== 'readOnly') this.readyState = 'writeOnly'
-        this.emit('end')
-        if (!this.destroyed && this.readyState === 'writeOnly') this.end()
+        this.endFromPeer()
       }
+    }
+  }
+
+  private endFromPeer(): void {
+    if (this.readyState !== 'readOnly') this.readyState = 'writeOnly'
+    this.emit('end')
+    if (!this.destroyed && this.readyState === 'writeOnly') this.end()
+  }
+
+  private closeFromPeer(): void {
+    this.connecting = false
+    this.pending = false
+    this.destroyed = true
+    this.readyState = 'closed'
+    this.emitClose()
+  }
+
+  private replayHeldEvents(): void {
+    if (this.replaying_ || this.paused_ || this.pendingChunks_.length > 0) return
+    if (!this.endPending_ && !this.closePending_) return
+    this.replaying_ = true
+    try {
+      if (this.endPending_) {
+        this.endPending_ = false
+        this.endFromPeer()
+      }
+      if (this.closePending_) {
+        this.closePending_ = false
+        this.closeFromPeer()
+      }
+    } finally {
+      this.replaying_ = false
     }
   }
 
