@@ -116,7 +116,7 @@ export class Http2ServerRequest extends IncomingMessage {
   stream: unknown
 
   constructor(...args: unknown[]) {
-    super(0, '', '', '', '', '')
+    super()
     void args
     nodeNotImplemented('node:http2', 'Http2ServerRequest')
   }
@@ -127,7 +127,7 @@ export class Http2ServerRequest extends IncomingMessage {
 // `.destroy`, `.on`, `.once`, `.writable`) comes from extending ServerResponse.
 export class Http2ServerResponse extends ServerResponse {
   constructor(...args: unknown[]) {
-    super(0, false, false, false, new IncomingMessage(0, '', '', '', '', ''))
+    super(new IncomingMessage())
     void args
     nodeNotImplemented('node:http2', 'Http2ServerResponse')
   }
