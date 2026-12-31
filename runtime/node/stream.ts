@@ -52,7 +52,7 @@ export {
 export { eventsOnce as once }
 export { eventsOn as on }
 
-export type TransformCallback = (error?: Error | null, data?: Buffer) => void
+export type TransformCallback = (error?: Error | null, data?: unknown) => void
 export type DestroyCallback = (error?: Error | null) => void
 export type StreamCallback = (error?: Error | null) => void
 
@@ -75,6 +75,8 @@ export interface WritableOptions extends StreamOptions {
 export interface TransformOptions extends ReadableOptions, WritableOptions {
   writableObjectMode?: boolean
   readableObjectMode?: boolean
+  transform?(chunk: unknown, encoding: string, callback: TransformCallback): void
+  flush?(callback: TransformCallback): void
 }
 
 export interface PipeOptions {
@@ -1496,20 +1498,33 @@ export const duplexToWeb = (duplex: Duplex): { readable: ReadableStream<any>; wr
 })
 
 export class Transform extends Duplex {
+  private readonly options_: TransformOptions
+
   constructor(options: TransformOptions = {}) {
     super(options)
+    this.options_ = options
   }
 
-  _transform(chunk: Buffer, _encoding: unknown, callback: TransformCallback): void {
+  _transform(chunk: Buffer, encoding: string, callback: TransformCallback): void {
+    const transform = this.options_.transform
+    if (transform !== undefined) {
+      transform(chunk, encoding, callback)
+      return
+    }
     callback(null, chunk)
   }
 
   _flush(callback: TransformCallback): void {
+    const flush = this.options_.flush
+    if (flush !== undefined) {
+      flush(callback)
+      return
+    }
     callback(null)
   }
 
   override _write(chunk: unknown, encoding: string, callback: StreamCallback): void {
-    this._transform(chunk as Buffer, encoding, (error?: Error | null, data?: Buffer) => {
+    this._transform(chunk as Buffer, encoding, (error?: Error | null, data?: unknown) => {
       if (error) {
         callback(error)
         return
@@ -1520,7 +1535,7 @@ export class Transform extends Duplex {
   }
 
   override _final(callback: StreamCallback): void {
-    this._flush((error?: Error | null, data?: Buffer) => {
+    this._flush((error?: Error | null, data?: unknown) => {
       if (error) {
         callback(error)
         return

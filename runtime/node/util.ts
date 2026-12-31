@@ -29,3 +29,11 @@ function nodeUtilInspect(value: unknown, options?: InspectOptions): string {
 }
 
 export { nodeUtilInspect as inspect }
+
+class UtilTypes {
+  isUint8Array(value: unknown): value is Uint8Array {
+    return value instanceof Uint8Array
+  }
+}
+
+export const types = new UtilTypes()

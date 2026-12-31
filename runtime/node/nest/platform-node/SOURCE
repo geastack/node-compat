@@ -1,0 +1,15 @@
+Vendored from nestjs/nest
+commit b05385b (the v12.6.3 release), packages/platform-node/:
+  router/route-table.ts
+  router/node-router.ts
+  router/utils.ts
+  adapters/node-request.ts
+  body-parser/body-parser.ts
+  adapters/utils/hostname.util.ts
+  adapters/utils/on-response-close.util.ts
+  adapters/utils/set-text-content-type.util.ts
+  adapters/utils/to-writable-chunks.util.ts
+Excluded on purpose: adapters/node-adapter.ts (extends @nestjs/core AbstractHttpAdapter),
+multer/, views/, interfaces/ (not imported by the files above), index.ts.
+Edited only as listed in UPSTREAM-DIFF.md (strictness fixes).
+Re-vendor: copy the files above from the pinned commit, then re-apply UPSTREAM-DIFF.md.
