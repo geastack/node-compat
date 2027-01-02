@@ -3106,8 +3106,7 @@ public:
     // the buffer `flush()` had just cleared for reuse was freed and replaced
     // by a fresh allocation, so the saving was paid for with an allocate/free
     // pair per response. A few hundred bytes of memcpy is cheaper than that.
-    headMark_ = std::string::npos;
-    responseStarted_ = true;
+    releaseHead();
     outbuf_.append(data);
     // Streaming writes issued outside the reactor pass (async handlers,
     // timers) flush eagerly; writes during dispatch batch into the pass flush.
@@ -3115,8 +3114,7 @@ public:
   }
 
   void enqueueResponseParts(std::string_view head, std::string_view body) override {
-    headMark_ = std::string::npos;
-    responseStarted_ = true;
+    releaseHead();
     outbuf_.append(head);
     outbuf_.append(body);
     if (!processing_) flushAndMaybeClose();
@@ -3231,8 +3229,7 @@ public:
   }
 
   void enqueueFinalChunk(std::string_view data) override {
-    headMark_ = std::string::npos;
-    responseStarted_ = true;
+    releaseHead();
     if (!data.empty()) {
       char digits[24];
       const auto converted = std::to_chars(digits, digits + sizeof(digits), data.size(), 16);
@@ -3587,6 +3584,11 @@ private:
     if (request != requestCount_ || !busy_) return;
     failCurrentRequest();
     if (!processing_) flushAndMaybeClose();
+  }
+
+  void releaseHead() {
+    if (headMark_ != std::string::npos) responseStarted_ = true;
+    headMark_ = std::string::npos;
   }
 
   void failCurrentRequest() {

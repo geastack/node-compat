@@ -63,13 +63,21 @@ const log = await serve(3318, {}, async () => {
   assert.match(truncated, /^HTTP\/1\.1 200 OK\r\n[^]*partial\r\n$/)
   assert.doesNotMatch(truncated, /500 Internal Server Error/)
 
+  const hinted = await exchange(3318, '/after-early-hints')
+  assert.ok(hinted.startsWith('HTTP/1.1 103 Early Hints\r\n') && hinted.endsWith(failure), hinted)
+
+  const handled = await fetch('http://127.0.0.1:3318/listener/handled-by-program')
+  assert.deepEqual([handled.status, await handled.text()], [503, 'handled'])
+
   const pipelined = await exchange(3318, '/after-end', '/ok', '/after-await', '/ok')
   assert.deepEqual(pipelined.match(/HTTP\/1\.1 \d+/g), ['HTTP/1.1 200', 'HTTP/1.1 200', 'HTTP/1.1 500'])
 
   const concurrent = await Promise.all(Array.from({ length: 50 }, () => exchange(3318, '/after-await')))
   assert.ok(concurrent.every((response) => response === failure))
 })
-for (const message of [...Object.values(rejections), 'mid body', 'after end']) assert.match(log, new RegExp(`Uncaught TypeError: ${message}\n`))
+for (const message of [...Object.values(rejections), 'mid body', 'after end', 'after early hints'])
+  assert.match(log, new RegExp(`Uncaught TypeError: ${message}\n`))
+assert.doesNotMatch(log, /handled by the program/)
 
 await serve(3319, { EXPRESSION_BODY: '1' }, async () => {
   const response = await fetch('http://127.0.0.1:3319/')

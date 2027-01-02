@@ -6,7 +6,16 @@ const sleep = (ms: number): Promise<void> =>
     setTimeout(resolve, ms)
   })
 
+const failing = async (): Promise<void> => {
+  await sleep(1)
+  throw new TypeError('handled by the program')
+}
+
 const server = createServer(async (req, res) => {
+  if (req.url === '/after-early-hints') {
+    res.writeEarlyHints({ link: '</style.css>; rel=preload' })
+    throw new TypeError('after early hints')
+  }
   if (req.url === '/before-await') throw new TypeError('before await')
   if (req.url === '/after-await') {
     await sleep(5)
@@ -43,6 +52,16 @@ const optionalResult = (req: IncomingMessage, res: ServerResponse): Promise<void
 }
 server.on('request', typedResult)
 server.on('request', optionalResult)
+server.on('request', (req, res) => {
+  if (req.url !== '/listener/handled-by-program') return Promise.resolve()
+  const work = failing()
+  work.catch(async () => {
+    await sleep(20)
+    res.statusCode = 503
+    res.end('handled')
+  })
+  return work
+})
 server.on('request', async (req) => {
   if (req.url === '/listener/one-parameter') throw new TypeError('one parameter')
 })
