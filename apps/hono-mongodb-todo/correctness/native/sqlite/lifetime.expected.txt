@@ -1,0 +1,7 @@
+in [ [Object: null prototype] { a: 1 } ]
+again [ [Object: null prototype] { a: 1 } ]
+open false
+orphan db [Object: null prototype] { v: 1 }
+disposed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+cycles 1
+files left: disposed.db wal.db

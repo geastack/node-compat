@@ -1,0 +1,34 @@
+named [ [Object: null prototype] { a: 1, b: 2, c: 3, d: 4 } ]
+bare [Object: null prototype] { a: 1, b: 2, c: 3, d: null }
+partial [Object: null prototype] { a: 1, b: null, c: null, d: null }
+unknown | Error | Unknown named parameter 'zz' | ERR_INVALID_STATE undefined undefined
+unknown ok [Object: null prototype] { a: 5, b: null, c: null, d: null }
+no bare [Object: null prototype] { a: 7, b: null, c: null, d: null }
+conflict | Error | Cannot create bare named parameter 'k' because of conflicting names '$k' and '@k'. | ERR_INVALID_STATE undefined undefined
+conflict later ok [Object: null prototype] { a: 1, b: null }
+numbered [Object: null prototype] { a: 'y', b: 'x' }
+mixed [Object: null prototype] { a: 1, b: null, c: 2 }
+positional for named | Error | column index out of range | ERR_SQLITE_ERROR 25 column index out of range
+src SELECT $a AS a, :b AS b, @c AS c, ? AS d
+exp SELECT 7.0 AS a, NULL AS b, NULL AS c, NULL AS d
+first only SELECT 1 AS x;
+closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+stat 0
+stat 1
+stat 1
+stat 0
+stat true
+stat bad | TypeError | The "counter" argument is not a valid statistic name. | ERR_INVALID_ARG_VALUE undefined undefined
+stat num | TypeError | The "counter" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+db closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+db closed | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+cols 5
+q [ [Object: null prototype] { x: 1 } ]
+q [ [Object: null prototype] { x: 1, y: null } ]
+q ok [ [Object: null prototype] { z: 1, y: null } ]
+files left: 

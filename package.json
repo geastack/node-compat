@@ -21,7 +21,9 @@
     "scripts/resolve-compiler.mjs",
     "scripts/compiler-input.mjs",
     "scripts/builtin-modules.mjs",
-    "scripts/path-display.mjs"
+    "scripts/path-display.mjs",
+    "scripts/sqlite-engine.mjs",
+    "NOTICE"
   ],
   "exports": {
     ".": "./plugin/index.mjs",
@@ -48,6 +50,7 @@
   },
   "scripts": {
     "ci:test": "npm run test:package && node scripts/check-routes.mjs",
-    "test:package": "node --test scripts/test-package.mjs"
+    "test:package": "node --test scripts/test-package.mjs",
+    "test:sqlite": "node scripts/test-compiled-sqlite.mjs"
   }
 }

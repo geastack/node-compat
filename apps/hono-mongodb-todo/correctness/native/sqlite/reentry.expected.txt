@@ -1,0 +1,81 @@
+all inner | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+all outer [
+  [Object: null prototype] { value: 1 },
+  [Object: null prototype] { value: 2 },
+  [Object: null prototype] { value: 3 }
+]
+get inner | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+get outer [Object: null prototype] { value: 1 }
+run inner | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+run outer { changes: 3, lastInsertRowid: 3 }
+iterate inner | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+iterate outer [Object: null prototype] { value: 1 }
+prepare | Error | database is not open | ERR_INVALID_STATE undefined undefined
+function | Error | database is not open | ERR_INVALID_STATE undefined undefined
+aggregate | Error | database is not open | ERR_INVALID_STATE undefined undefined
+session | Error | database is not open | ERR_INVALID_STATE undefined undefined
+deserialize | Error | database is not open | ERR_INVALID_STATE undefined undefined
+changeset | Error | database is not open | ERR_INVALID_STATE undefined undefined
+in | Error | database cannot be closed while in a callback | ERR_INVALID_STATE undefined undefined
+close db ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+still open true
+dispose db ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+close statement ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+dispose statement ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+run ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+iterate ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+in [Object: null prototype] { c: 3 }
+other ok [
+  [Object: null prototype] { v: 1 },
+  [Object: null prototype] { v: 2 },
+  [Object: null prototype] { v: 3 }
+]
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+next ok [Object: null prototype] { v: 1 }
+next after ok [Object: null prototype] { v: 2 }
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+return ok [Object: null prototype] { v: 1 }
+return after ok [Object: null prototype] { v: 2 }
+in | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+close statement ok [Object: null prototype] { v: 1 }
+close statement after ok [Object: null prototype] { v: 2 }
+tx true
+tx [ false, [Object: null prototype] { c: 3 } ]
+odd names [Object: null prototype] {
+  '0': 1,
+  '1': 7,
+  '2': 4,
+  'é': 2,
+  __proto__x: 3,
+  a: 6
+}
+constructor [Object: null prototype] { constructor: 1, toString: 2 }
+files left: 

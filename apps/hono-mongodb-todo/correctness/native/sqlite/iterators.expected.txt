@@ -1,0 +1,46 @@
+next [Object: null prototype] { a: 1, b: 'x' }
+next false
+ret null
+after true
+row 1
+spread 3
+invalidated | Error | iterator was invalidated | ERR_INVALID_STATE undefined undefined
+b 1
+a.return true
+b restarts 1
+b arrays [ 2, 'y' ]
+b rest 1
+empty true
+bind in iterate | TypeError | Provided value cannot be bound to SQLite parameter 1. | ERR_INVALID_ARG_TYPE undefined undefined
+oor | RangeError | Value is too large to be represented as a JavaScript number: 9007199254740993 | ERR_OUT_OF_RANGE undefined undefined
+oor after ok false
+fin | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+fin | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+typed 2x,4y,6nil
+limits [
+  'length',
+  'sqlLength',
+  'column',
+  'exprDepth',
+  'compoundSelect',
+  'vdbeOp',
+  'functionArg',
+  'attach',
+  'likePatternLength',
+  'variableNumber',
+  'triggerDepth'
+]
+same true
+limit 10
+limit 3
+limit | RangeError | Limit value must be non-negative. | ERR_OUT_OF_RANGE undefined undefined
+limit | TypeError | Limit value must be a non-negative integer or Infinity. | ERR_INVALID_ARG_TYPE undefined undefined
+limit | TypeError | Limit value must be a non-negative integer or Infinity. | ERR_INVALID_ARG_TYPE undefined undefined
+limit 10
+toolong | Error | string or blob too big | ERR_SQLITE_ERROR 18 string or blob too big
+limit closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+limit closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+kept 2000
+lim 5
+vars | Error | too many SQL variables | ERR_SQLITE_ERROR 1 SQL logic error
+files left: 

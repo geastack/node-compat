@@ -1,0 +1,12 @@
+2 1
+abc
+[Object: null prototype] { n: 6 }
+[Object: null prototype] { kinds: '["b","a","c"]' }
+[
+  [Object: null prototype] { key: 'one', value: 1 },
+  [Object: null prototype] { key: 'two', value: 2 }
+] [
+  [Object: null prototype] { value: 1 },
+  [Object: null prototype] { value: 2 }
+]
+files left: 

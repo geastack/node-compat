@@ -1,0 +1,74 @@
+run { changes: 1, lastInsertRowid: 1 }
+run { changes: 1, lastInsertRowid: 2 }
+size [ 1, 2, true ]
+all [
+  [Object: null prototype] { a: 1, b: 'x' },
+  [Object: null prototype] { a: 2, b: 'y' }
+]
+get [Object: null prototype] { a: 2, b: 'y' }
+size 2
+undefined undefined
+it x
+it y
+qm | TypeError | SQLite parameters must be bound using template literal placeholders. | ERR_INVALID_ARG_VALUE undefined undefined
+syntax | Error | near "SELEC": syntax error | ERR_SQLITE_ERROR 1 SQL logic error
+none | TypeError | The SQL query contains no statements. | ERR_INVALID_ARG_VALUE undefined undefined
+obj | TypeError | Provided value cannot be bound to SQLite parameter 1. | ERR_INVALID_ARG_TYPE undefined undefined
+notag | TypeError | First argument must be an array of strings (template literal). | ERR_INVALID_ARG_TYPE undefined undefined
+notag | TypeError | First argument must be an array of strings (template literal). | ERR_INVALID_ARG_TYPE undefined undefined
+parts | TypeError | Template literal parts must be strings. | ERR_INVALID_ARG_TYPE undefined undefined
+size 0
+cap | TypeError | The "maxSize" argument must be a positive integer. | ERR_INVALID_ARG_TYPE undefined undefined
+cap | RangeError | The "maxSize" argument must be a positive integer. | ERR_OUT_OF_RANGE undefined undefined
+cap | RangeError | The "maxSize" argument must be a positive integer. | ERR_OUT_OF_RANGE undefined undefined
+cap | RangeError | The "maxSize" argument must be a positive integer. | ERR_OUT_OF_RANGE undefined undefined
+cap 1000
+cs Uint8Array(40) [
+   84,   2,  1, 0, 116,   0, 18, 0, 1,   0,
+    0,   0,  0, 0,   0,   0, 10, 3, 3, 116,
+  101, 110, 23, 0,   1,   0,  0, 0, 0,   0,
+    0,   0,  1, 3,   1, 120,  0, 3, 1, 122
+]
+ps 36
+conf false
+rows []
+omit true
+kinds [ 2 ]
+rows [ [Object: null prototype] { a: 10, b: 'ten' } ]
+filter true
+filter throws | Error | flt | undefined undefined undefined
+conflict throws | Error | cnf | undefined undefined undefined
+conflict bad | Error | bad parameter or other API misuse | ERR_SQLITE_ERROR 21 undefined
+conflict str | Error | bad parameter or other API misuse | ERR_SQLITE_ERROR 21 undefined
+garbage | Error | database disk image is malformed | ERR_SQLITE_ERROR 11 undefined
+type | TypeError | The "changeset" argument must be a Uint8Array. | ERR_INVALID_ARG_TYPE undefined undefined
+filter undefined | TypeError | The "options.filter" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+empty ok true
+closed | Error | session is not open | ERR_INVALID_STATE undefined undefined
+closed | Error | session is not open | ERR_INVALID_STATE undefined undefined
+opts | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+opts | TypeError | The "options.table" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+db closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+db closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+img [ 8192, 83 ]
+empty img 4096
+ser name | Error | not an error | ERR_SQLITE_ERROR 0 not an error
+ser num | TypeError | The "dbName" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+des [ [Object: null prototype] { q: 'ser' } ]
+fin | Error | statement has been finalized | ERR_INVALID_STATE undefined undefined
+des | TypeError | The "buffer" argument must be a Uint8Array. | ERR_INVALID_ARG_TYPE undefined undefined
+des | TypeError | The "buffer" argument must not be empty. | ERR_INVALID_ARG_VALUE undefined undefined
+des | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+des | TypeError | The "options.dbName" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+des | Error | not an error | ERR_SQLITE_ERROR 0 not an error
+bad image | Error | file is not a database | ERR_SQLITE_ERROR 26 file is not a database
+ext | Error | Cannot enable extension loading because it was disabled at database creation. | ERR_INVALID_STATE undefined undefined
+ext | Error | extension loading is not allowed | ERR_INVALID_STATE undefined undefined
+ext | TypeError | The "allow" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+ext num | TypeError | The "path" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+load [ 'Error', 'ERR_LOAD_SQLITE_EXTENSION' ]
+ext | Error | extension loading is not allowed | ERR_INVALID_STATE undefined undefined
+defensive | Error | table sqlite_master may not be modified | ERR_SQLITE_ERROR 1 SQL logic error
+defensive ok undefined
+defensive | TypeError | The "active" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+files left: 

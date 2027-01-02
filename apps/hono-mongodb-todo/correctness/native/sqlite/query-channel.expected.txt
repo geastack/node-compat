@@ -1,0 +1,13 @@
+log [
+  [ 'INSERT INTO t VALUES (1);', true, 'number' ],
+  [ 'INSERT INTO t VALUES (2)', true, 'number' ],
+  [ 'SELECT * FROM t WHERE a > 0.0', true, 'number' ],
+  [ 'SELECT * FROM t WHERE a > 1.0', true, 'number' ],
+  [ 'SELECT * FROM t WHERE a > 5.0', true, 'number' ],
+  [ 'SELECT * FROM t WHERE a > 0.0', true, 'number' ],
+  [ "SELECT 'x' v", true, 'number' ]
+]
+proto 7
+after 7
+has true
+files left: 

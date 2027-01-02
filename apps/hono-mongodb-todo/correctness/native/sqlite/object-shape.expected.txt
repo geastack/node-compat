@@ -1,0 +1,10 @@
+dynamic constructor true
+nested constructor true
+bad option THROWS TypeError ERR_INVALID_ARG_TYPE The "options.open" argument must be a boolean.
+keys [ 'isOpen', 'isTransaction', 'limits' ]
+brand node:sqlite
+state [ true, false ]
+in transaction true
+url [Object: null prototype] { c: 1 }
+closed false
+files left: located.db

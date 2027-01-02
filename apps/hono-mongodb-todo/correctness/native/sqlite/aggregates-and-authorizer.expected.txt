@@ -1,0 +1,41 @@
+name | TypeError | The "name" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+opts | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+start | TypeError | The "options.start" argument must be a function or a primitive value. | ERR_INVALID_ARG_TYPE undefined undefined
+step | TypeError | The "options.step" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+inv | TypeError | The "options.inverse" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+sum [
+  [Object: null prototype] { g: 'a', s: 3, j: 'S12.' },
+  [Object: null prototype] { g: 'b', s: 12, j: 'S345.' }
+]
+win [
+  [Object: null prototype] { v: 1, w: 1 },
+  [Object: null prototype] { v: 2, w: 3 },
+  [Object: null prototype] { v: 3, w: 5 },
+  [Object: null prototype] { v: 4, w: 7 },
+  [Object: null prototype] { v: 5, w: 9 }
+]
+cnt [Object: null prototype] { c: 10, z: 0 }
+bigs [Object: null prototype] { b: 15 }
+empty [Object: null prototype] { s: 0, j: 'S.' }
+notwin | Error | mysum() may not be used as a window function | ERR_SQLITE_ERROR 1 SQL logic error
+e1 | Error | start | undefined undefined undefined
+e3 | Error | result | undefined undefined undefined
+e4 | Error | result | undefined undefined undefined
+e5 | Error | Returned JavaScript value cannot be converted to a SQLite value | ERR_SQLITE_ERROR 1 SQL logic error
+e6 | Error | inverse | undefined undefined undefined
+log [
+  [ 18, 'x', null, 'main', null ],
+  [ 21, null, null, null, null ],
+  [ 20, 'x', 'a', 'main', null ]
+]
+deny | Error | not authorized | ERR_SQLITE_ERROR 23 authorization denied
+ignore [ [Object: null prototype] { a: 1, b: null } ]
+throw | Error | auth | undefined undefined undefined
+str | TypeError | Authorizer callback must return an integer authorization code | undefined undefined undefined
+range | RangeError | Authorizer callback returned a invalid authorization code | undefined undefined undefined
+inner database cannot be accessed from an authorizer callback
+inner ERR_INVALID_STATE
+kept | Error | not authorized | ERR_SQLITE_ERROR 23 authorization denied
+bad auth | TypeError | The "callback" argument must be a function or null. | ERR_INVALID_ARG_TYPE undefined undefined
+undefined auth | TypeError | The "callback" argument must be a function or null. | ERR_INVALID_ARG_TYPE undefined undefined
+files left: 

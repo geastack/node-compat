@@ -1,0 +1,143 @@
+cs [ 34, 34 ]
+apply true
+apply2 false
+conf 3
+conf 3
+apply2 omit true
+apply2 repl true
+apply2 bad THROW Error ERR_SQLITE_ERROR bad parameter or other API misuse 21 undefined
+apply2 str THROW Error ERR_SQLITE_ERROR bad parameter or other API misuse 21 undefined
+apply2 promise THROW Error ERR_SQLITE_ERROR bad parameter or other API misuse 21 undefined
+apply2 throw THROW Error undefined cf undefined undefined
+tbl t
+filter [ true, [Object: null prototype] { c: 0 } ]
+filter throw THROW Error undefined ff undefined undefined
+filter undef THROW TypeError ERR_INVALID_ARG_TYPE The "options.filter" argument must be a function. undefined undefined
+corrupt THROW Error ERR_SQLITE_ERROR database disk image is malformed 11 undefined
+empty true
+ses opts 0
+ses close THROW Error ERR_INVALID_STATE session is not open undefined undefined
+ses closed THROW Error ERR_INVALID_STATE session is not open undefined undefined
+ses baddb 0
+ses after db close THROW Error ERR_INVALID_STATE database is not open undefined undefined
+ses after db close2 THROW Error ERR_INVALID_STATE session is not open undefined undefined
+tag [
+  0,
+  2,
+  [
+    [Object: null prototype] { id: 2, v: 'b' },
+    [Object: null prototype] { id: 3, v: 'c' }
+  ],
+  1
+]
+tag get [Object: null prototype] { a: 'x', b: null }
+tag run { changes: 1, lastInsertRowid: 10 }
+tag size 2
+tag iter [
+  [Object: null prototype] { id: 1 },
+  [Object: null prototype] { id: 2 },
+  [Object: null prototype] { id: 3 },
+  [Object: null prototype] { id: 10 }
+]
+tag bad THROW TypeError ERR_INVALID_ARG_TYPE First argument must be an array of strings (template literal). undefined undefined
+tag bad2 THROW TypeError ERR_INVALID_ARG_TYPE Template literal parts must be strings. undefined undefined
+tag ph THROW TypeError ERR_INVALID_ARG_VALUE SQLite parameters must be bound using template literal placeholders. undefined undefined
+tag obj THROW TypeError ERR_INVALID_ARG_TYPE Provided value cannot be bound to SQLite parameter 1. undefined undefined
+tag err THROW Error ERR_SQLITE_ERROR no such column: nope 1 SQL logic error
+tag empty THROW TypeError ERR_INVALID_ARG_VALUE The SQL query contains no statements. undefined undefined
+tag clear 0
+tag db true
+tag bad size THROW RangeError ERR_OUT_OF_RANGE The "maxSize" argument must be a positive integer. undefined undefined
+tag bad size THROW RangeError ERR_OUT_OF_RANGE The "maxSize" argument must be a positive integer. undefined undefined
+tag bad size THROW RangeError ERR_OUT_OF_RANGE The "maxSize" argument must be a positive integer. undefined undefined
+tag bad size THROW RangeError ERR_OUT_OF_RANGE The "maxSize" argument must be a positive integer. undefined undefined
+tag bad size THROW TypeError ERR_INVALID_ARG_TYPE The "maxSize" argument must be a positive integer. undefined undefined
+tag null size THROW TypeError ERR_INVALID_ARG_TYPE The "maxSize" argument must be a positive integer. undefined undefined
+auth [ [ 21, null, null, null, null ], [ 20, 't', 'v', 'main', null ] ]
+auth deny THROW Error ERR_SQLITE_ERROR not authorized 23 authorization denied
+auth ign [
+  [Object: null prototype] { v: null },
+  [Object: null prototype] { v: null },
+  [Object: null prototype] { v: null },
+  [Object: null prototype] { v: null }
+]
+auth bad THROW RangeError undefined Authorizer callback returned a invalid authorization code undefined undefined
+auth str THROW TypeError undefined Authorizer callback must return an integer authorization code undefined undefined
+auth throw THROW Error undefined au undefined undefined
+auth re THROW Error ERR_INVALID_STATE database cannot be accessed from an authorizer callback undefined undefined
+cols [
+  [Object: null prototype] {
+    column: 'id',
+    database: 'main',
+    name: 'id',
+    table: 't',
+    type: 'INTEGER'
+  },
+  [Object: null prototype] {
+    column: 'v',
+    database: 'main',
+    name: 'w',
+    table: 't',
+    type: 'TEXT'
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: '1+1',
+    table: null,
+    type: null
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: 'count(*)',
+    table: null,
+    type: null
+  }
+]
+cols none []
+stat [ 3, 1, 1, true ]
+stat bad THROW TypeError ERR_INVALID_ARG_VALUE The "counter" argument is not a valid statistic name. undefined undefined
+exp [ 'select ? as a, :b as c', "select 5.0 as a, 'it''s' as c" ]
+setters THROW Error ERR_INVALID_STATE Unknown named parameter 'a' undefined undefined
+setters2 [Object: null prototype] { a: 1 }
+setters3 THROW TypeError ERR_INVALID_ARG_TYPE The "readBigInts" argument must be a boolean. undefined undefined
+bigints [Object: null prototype] { a: 9007199254740993n, b: 1.5 }
+bigints run { changes: 1n, lastInsertRowid: 11n }
+prep opts [ [ 1n, 2n ] ]
+prep bad THROW TypeError ERR_INVALID_ARG_TYPE The "options" argument must be an object. undefined undefined
+prep bad THROW TypeError ERR_INVALID_ARG_TYPE The "sql" argument must be a string. undefined undefined
+exec bad THROW TypeError ERR_INVALID_ARG_TYPE The "sql" argument must be a string. undefined undefined
+fts5 [Object: null prototype] { h: '[hello] world' }
+rtree json math pct [Object: null prototype] { j: 2, s: 3, p: 1, g: 0.5 }
+ver [Object: null prototype] {
+  v: '3.54.1',
+  s: '2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76'
+}
+mod [
+  [Object: null prototype] { value: 0 },
+  [Object: null prototype] { value: 1 },
+  [Object: null prototype] { value: 2 }
+]
+mod join [
+  [Object: null prototype] { x: 0, y: 0 },
+  [Object: null prototype] { x: 0, y: 1 },
+  [Object: null prototype] { x: 1, y: 0 },
+  [Object: null prototype] { x: 1, y: 1 }
+]
+mod noarg []
+bk 13 [ [ 13, 8 ], [ 13, 3 ] ]
+[Object: null prototype] { c: 5000 }
+nopath false Error ERR_SQLITE_ERROR unable to open database file 14 unable to open database file
+badsrc false Error ERR_SQLITE_ERROR unknown database zz 1 SQL logic error
+badtgt false Error ERR_SQLITE_ERROR unknown database zz 1 SQL logic error
+progthrow false Error undefined pg undefined undefined
+nodest true TypeError ERR_INVALID_ARG_TYPE The "path" argument must be a string, Uint8Array, or URL without null bytes. undefined undefined
+nodb true TypeError ERR_INVALID_ARG_TYPE The "sourceDb" argument must be an instance of Database. undefined undefined
+rate0 true RangeError ERR_OUT_OF_RANGE The "options.rate" argument must be a positive integer. undefined undefined
+rate-1 true RangeError ERR_OUT_OF_RANGE The "options.rate" argument must be a positive integer. undefined undefined
+ratea true TypeError ERR_INVALID_ARG_TYPE The "options.rate" argument must be an integer. undefined undefined
+self resolved 13
+close during undefined
+13
+files left: b.db c.db d.db

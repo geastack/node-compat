@@ -22,7 +22,7 @@ import { intrinsics } from './intrinsics.mjs'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { sep } from 'node:path'
-import { resolveBuiltinModules } from '../scripts/builtin-modules.mjs'
+import { builtinSpecifiers, resolveBuiltinModules } from '../scripts/builtin-modules.mjs'
 
 const selectedCompiler = compilerRoot()
 const { noPluginCapabilities } = await import(compilerModuleUrl('./plugin', selectedCompiler))
@@ -137,6 +137,68 @@ const commonJsWrapperDeclarations = fileURLToPath(new URL('../runtime/node/commo
 const fsRealpathSyncCarrier = 'gea::node::FsRealpathSync'
 const fsDeclarations = fileURLToPath(new URL('../runtime/node/fs.ts', import.meta.url))
 const processDeclarations = fileURLToPath(new URL('../runtime/node/node-globals.ts', import.meta.url))
+const sqliteOperations = [
+  'createDatabase',
+  'intercept',
+  'describe',
+  'openDatabase',
+  'closeDatabase',
+  'disposeDatabase',
+  'isOpen',
+  'isTransaction',
+  'prepare',
+  'execute',
+  'location',
+  'serialize',
+  'deserialize',
+  'enableDefensive',
+  'enableLoadExtension',
+  'loadExtension',
+  'setAuthorizer',
+  'limit',
+  'setLimit',
+  'defineFunction',
+  'defineAggregate',
+  'createModule',
+  'prepareBackup',
+  'startBackup',
+  'stepBackup',
+  'backupProgress',
+  'finishBackup',
+  'all',
+  'get',
+  'run',
+  'iterate',
+  'columns',
+  'sourceSql',
+  'expandedSql',
+  'stat',
+  'resetStats',
+  'setBareNames',
+  'setUnknownNames',
+  'setReadBigInts',
+  'setReturnArrays',
+  'closeStatement',
+  'disposeStatement',
+  'createTagStore',
+  'tagAll',
+  'tagGet',
+  'tagRun',
+  'tagIterate',
+  'tagSize',
+  'tagCapacity',
+  'tagClear',
+  'createSession',
+  'changeset',
+  'patchset',
+  'closeSession',
+  'disposeSession',
+  'applyChangeset',
+  'installTracePublisher',
+  'installStatementAnnouncer',
+  'traceNext'
+]
+
 const runtimeNodeDirectory = fileURLToPath(new URL('../runtime/node', import.meta.url))
 const generatedFacadeDirectory = fileURLToPath(new URL('../runtime/node/generated/facades', import.meta.url))
 
@@ -154,10 +216,7 @@ const builtinModuleSources = () =>
 
 const builtinModuleRegistry = (sources = builtinModuleSources()) =>
   new Map(
-    [...sources.keys()].flatMap((name) => [
-      [name, name],
-      [`node:${name}`, name]
-    ])
+    [...sources.keys()].flatMap((name) => builtinSpecifiers(name).map((specifier) => [specifier, name]))
   )
 
 // These rows are deliberately only the process surface an HTTP framework's
@@ -334,7 +393,8 @@ const nodeOnlyHostFunctions = new Map([
   ['__gea_node_zstd_compressor_set', 'gea::node::zstd::compressorSet'],
   ['__gea_node_zstd_compress', 'gea::node::zstd::compress'],
   ['__gea_node_zstd_compressor_close', 'gea::node::zstd::compressorClose'],
-  ['__gea_node_zstd_decompress', 'gea::node::zstd::decompress']
+  ['__gea_node_zstd_decompress', 'gea::node::zstd::decompress'],
+  ...sqliteOperations.map((name) => [`__gea_node_sqlite_${name}`, `gea::node::sqlite::${name}`])
 ])
 
 /**
@@ -492,7 +552,9 @@ const hostPreambles = () =>
             ? [runtimeHeader, '#include "gea_node_brotli.hpp"']
             : spelling.startsWith('gea::node::zstd::')
               ? [runtimeHeader, '#include "gea_node_zstd.hpp"']
-              : [runtimeHeader]
+              : spelling.startsWith('gea::node::sqlite::')
+                ? [runtimeHeader, '#include "gea_node_sqlite.hpp"']
+                : [runtimeHeader]
     ])
   )
 

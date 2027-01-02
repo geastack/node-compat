@@ -4,6 +4,10 @@ import { builtinModules as nodeBuiltinModules, createRequire } from 'node:module
 
 const nodeBuiltins = new Set(nodeBuiltinModules.flatMap((name) => [name, `node:${name}`]))
 
+const schemeOnlyBuiltins = new Set(['sea', 'sqlite', 'test', 'test/reporters'])
+
+export const builtinSpecifiers = (name) => (schemeOnlyBuiltins.has(name) ? [`node:${name}`] : [`node:${name}`, name])
+
 const internalSourceNames = new Set([
   'globals',
   'standard-library',
