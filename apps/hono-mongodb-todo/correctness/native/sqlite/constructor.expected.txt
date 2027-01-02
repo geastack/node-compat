@@ -1,0 +1,111 @@
+no path | TypeError | The "path" argument must be a string, Uint8Array, or URL without null bytes. | ERR_INVALID_ARG_TYPE undefined undefined
+num path | TypeError | The "path" argument must be a string, Uint8Array, or URL without null bytes. | ERR_INVALID_ARG_TYPE undefined undefined
+nul | TypeError | The "path" argument must be a string, Uint8Array, or URL without null bytes. | ERR_INVALID_ARG_TYPE undefined undefined
+bytes nul | TypeError | The "path" argument must be a string, Uint8Array, or URL without null bytes. | ERR_INVALID_ARG_TYPE undefined undefined
+bytes ok true
+url http | TypeError | The URL must be of scheme file: | ERR_INVALID_URL_SCHEME undefined undefined
+href bad | TypeError | Invalid URL | ERR_INVALID_URL undefined undefined
+href num | TypeError | The "path" argument must be a string, Uint8Array, or URL without null bytes. | ERR_INVALID_ARG_TYPE undefined undefined
+opts undefined | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+opts null | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+opts num | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+open | TypeError | The "options.open" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+open undefined ok true
+readOnly | TypeError | The "options.readOnly" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+readOnly undefined ok true
+enableForeignKeyConstraints | TypeError | The "options.enableForeignKeyConstraints" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+enableForeignKeyConstraints undefined ok true
+enableDoubleQuotedStringLiterals | TypeError | The "options.enableDoubleQuotedStringLiterals" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+enableDoubleQuotedStringLiterals undefined ok true
+allowExtension | TypeError | The "options.allowExtension" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+allowExtension undefined ok true
+readBigInts | TypeError | The "options.readBigInts" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+readBigInts undefined ok true
+returnArrays | TypeError | The "options.returnArrays" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+returnArrays undefined ok true
+allowBareNamedParameters | TypeError | The "options.allowBareNamedParameters" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+allowBareNamedParameters undefined ok true
+allowUnknownNamedParameters | TypeError | The "options.allowUnknownNamedParameters" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+allowUnknownNamedParameters undefined ok true
+defensive | TypeError | The "options.defensive" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+defensive undefined ok true
+timeout | TypeError | The "options.timeout" argument must be an integer. | ERR_INVALID_ARG_TYPE undefined undefined
+timeout undefined ok true
+limits | TypeError | The "options.limits" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+limits undefined ok true
+timeout 1.5 | TypeError | The "options.timeout" argument must be an integer. | ERR_INVALID_ARG_TYPE undefined undefined
+limit neg | RangeError | The "options.limits.length" argument must be non-negative. | ERR_OUT_OF_RANGE undefined undefined
+limit inf | TypeError | The "options.limits.length" argument must be an integer. | ERR_INVALID_ARG_TYPE undefined undefined
+limit str | TypeError | The "options.limits.attach" argument must be an integer. | ERR_INVALID_ARG_TYPE undefined undefined
+closed false
+exec closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+prepare closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+tx closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+close closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+limits closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+open true
+open twice | Error | database is already open | ERR_INVALID_STATE undefined undefined
+tx false
+tx true
+closed false
+missing dir | Error | unable to open database file | ERR_SQLITE_ERROR 14 unable to open database file
+readonly missing | Error | unable to open database file | ERR_SQLITE_ERROR 14 unable to open database file
+same true
+same true
+illegal stmt | Error | Illegal constructor | ERR_ILLEGAL_CONSTRUCTOR undefined undefined
+illegal session | Error | Illegal constructor | ERR_ILLEGAL_CONSTRUCTOR undefined undefined
+constants 33
+constants {
+  SQLITE_CHANGESET_OMIT: 0,
+  SQLITE_CHANGESET_REPLACE: 1,
+  SQLITE_CHANGESET_ABORT: 2,
+  SQLITE_CHANGESET_DATA: 1,
+  SQLITE_CHANGESET_NOTFOUND: 2,
+  SQLITE_CHANGESET_CONFLICT: 3,
+  SQLITE_CHANGESET_CONSTRAINT: 4,
+  SQLITE_CHANGESET_FOREIGN_KEY: 5,
+  SQLITE_OK: 0,
+  SQLITE_DENY: 1,
+  SQLITE_IGNORE: 2,
+  SQLITE_CREATE_INDEX: 1,
+  SQLITE_CREATE_TABLE: 2,
+  SQLITE_CREATE_TEMP_INDEX: 3,
+  SQLITE_CREATE_TEMP_TABLE: 4,
+  SQLITE_CREATE_TEMP_TRIGGER: 5,
+  SQLITE_CREATE_TEMP_VIEW: 6,
+  SQLITE_CREATE_TRIGGER: 7,
+  SQLITE_CREATE_VIEW: 8,
+  SQLITE_DELETE: 9,
+  SQLITE_DROP_INDEX: 10,
+  SQLITE_DROP_TABLE: 11,
+  SQLITE_DROP_TEMP_INDEX: 12,
+  SQLITE_DROP_TEMP_TABLE: 13,
+  SQLITE_DROP_TEMP_TRIGGER: 14,
+  SQLITE_DROP_TEMP_VIEW: 15,
+  SQLITE_DROP_TRIGGER: 16,
+  SQLITE_DROP_VIEW: 17,
+  SQLITE_INSERT: 18,
+  SQLITE_PRAGMA: 19,
+  SQLITE_READ: 20,
+  SQLITE_SELECT: 21,
+  SQLITE_TRANSACTION: 22,
+  SQLITE_UPDATE: 23,
+  SQLITE_ATTACH: 24,
+  SQLITE_DETACH: 25,
+  SQLITE_ALTER_TABLE: 26,
+  SQLITE_REINDEX: 27,
+  SQLITE_ANALYZE: 28,
+  SQLITE_CREATE_VTABLE: 29,
+  SQLITE_DROP_VTABLE: 30,
+  SQLITE_FUNCTION: 31,
+  SQLITE_SAVEPOINT: 32,
+  SQLITE_COPY: 0,
+  SQLITE_RECURSIVE: 33
+}
+loc true
+loc null
+loc null
+loc | TypeError | The "dbName" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+loc true
+url loc null
+files left: file.db other.db

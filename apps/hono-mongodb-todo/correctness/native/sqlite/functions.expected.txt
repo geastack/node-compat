@@ -1,0 +1,46 @@
+name | TypeError | The "name" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+opts | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+opts undefined | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+fn | TypeError | The "function" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+fn2 | TypeError | The "function" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+bad opt | TypeError | The "options.varargs" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+one [Object: null prototype] { v: 1 }
+sum [Object: null prototype] { v: 3.5 }
+va [Object: null prototype] { a: 0, b: 3 }
+kind [Object: null prototype] {
+  a: 'number',
+  b: 'string',
+  c: 'bytes2',
+  d: 'null',
+  e: 'number',
+  f: 'bigint'
+}
+ret 0 [Object: null prototype] { v: null, t: 'null' }
+ret 1 [Object: null prototype] { v: null, t: 'null' }
+ret 2 [Object: null prototype] { v: 1.5, t: 'real' }
+ret 3 [Object: null prototype] { v: 'txt', t: 'text' }
+ret 4 [Object: null prototype] { v: Uint8Array(2) [ 1, 2 ], t: 'blob' }
+ret 5 [Object: null prototype] { v: 5, t: 'integer' }
+ret 6 [Object: null prototype] { v: Uint8Array(0) [], t: 'blob' }
+bad 0 | Error | Returned JavaScript value cannot be converted to a SQLite value | ERR_SQLITE_ERROR 1 SQL logic error
+bad 1 | Error | Returned JavaScript value cannot be converted to a SQLite value | ERR_SQLITE_ERROR 1 SQL logic error
+bad 2 | Error | Returned JavaScript value cannot be converted to a SQLite value | ERR_SQLITE_ERROR 1 SQL logic error
+bad 3 | Error | Returned JavaScript value cannot be converted to a SQLite value | ERR_SQLITE_ERROR 1 SQL logic error
+bad 4 | Error | BigInt value is too large for SQLite | ERR_SQLITE_ERROR 1 SQL logic error
+bad 5 | Error | Asynchronous user-defined functions are not supported | ERR_SQLITE_ERROR 1 SQL logic error
+arity | Error | wrong number of arguments to function sum2() | ERR_SQLITE_ERROR 1 SQL logic error
+oor arg | RangeError | Value is too large to be represented as a JavaScript number: 9007199254740993 | ERR_OUT_OF_RANGE undefined undefined
+mine [ true, 'inner', 7 ]
+str plain
+nested [Object: null prototype] { v: 12 }
+caught [Object: null prototype] { v: 'inner' }
+closer | Error | database cannot be closed while in a callback | ERR_INVALID_STATE undefined undefined
+open true
+reent | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+reent close | Error | statement is already being executed | ERR_INVALID_STATE undefined undefined
+nondet | Error | non-deterministic functions prohibited in index expressions | ERR_SQLITE_ERROR 1 SQL logic error
+direct | Error | unsafe use of dir() | ERR_SQLITE_ERROR 1 SQL logic error
+mid | Error | second | undefined undefined undefined
+after [Object: null prototype] { c: 3 }
+replaced [Object: null prototype] { v: 'replaced' }
+files left: 

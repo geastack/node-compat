@@ -1,0 +1,42 @@
+src | TypeError | The "sourceDb" argument must be an instance of Database. | ERR_INVALID_ARG_TYPE undefined undefined
+path | TypeError | The "path" argument must be a string, Uint8Array, or URL without null bytes. | ERR_INVALID_ARG_TYPE undefined undefined
+opts | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+rate | TypeError | The "options.rate" argument must be an integer. | ERR_INVALID_ARG_TYPE undefined undefined
+rate | TypeError | The "options.rate" argument must be an integer. | ERR_INVALID_ARG_TYPE undefined undefined
+rate | RangeError | The "options.rate" argument must be a positive integer. | ERR_OUT_OF_RANGE undefined undefined
+source | TypeError | The "options.source" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+target | TypeError | The "options.target" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+progress | TypeError | The "options.progress" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+pages [
+  15,
+  2,
+  { totalPages: 15, remainingPages: 8 },
+  { totalPages: 15, remainingPages: 1 }
+]
+copy [Object: null prototype] { c: 2000, m: 'some text value 999' }
+open [
+  'Error',
+  'unable to open database file',
+  'ERR_SQLITE_ERROR',
+  14,
+  'unable to open database file'
+]
+bad source [
+  'Error',
+  'unknown database nope',
+  'ERR_SQLITE_ERROR',
+  1,
+  'SQL logic error'
+]
+bad target [
+  'Error',
+  'unknown database nope',
+  'ERR_SQLITE_ERROR',
+  1,
+  'SQL logic error'
+]
+progress throws [ 'Error', 'stop', undefined, undefined, undefined ]
+closed midway 15
+closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+end 1
+files left: 

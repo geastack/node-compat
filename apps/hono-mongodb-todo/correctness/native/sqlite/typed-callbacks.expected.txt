@@ -1,0 +1,18 @@
+avg2 [Object: null prototype] { a: 3 }
+list [Object: null prototype] { a: '["a",null,"c"]' }
+words [Object: null prototype] { a: 'a|-|c' }
+up [
+  [Object: null prototype] { u: 'A' },
+  [Object: null prototype] { u: null },
+  [Object: null prototype] { u: 'C' }
+]
+big [Object: null prototype] { b: 42 }
+blen [Object: null prototype] { b: 3 }
+spread [Object: null prototype] { a: 'q', b: null, c: 3 }
+named [Object: null prototype] { a: 'x', b: null }
+typed [ '1:a', '3:null', '5:c' ]
+total 9
+one true
+none true
+changes 2
+files left: 

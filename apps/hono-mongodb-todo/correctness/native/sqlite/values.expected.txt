@@ -1,0 +1,331 @@
+exec num | TypeError | The "sql" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+prepare num | TypeError | The "sql" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+prepare empty | TypeError | The SQL query contains no statements. | ERR_INVALID_ARG_VALUE undefined undefined
+prepare comment | TypeError | The SQL query contains no statements. | ERR_INVALID_ARG_VALUE undefined undefined
+prepare opts | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+prepare opts undefined ok [Object: null prototype] { '1': 1 }
+prepare opts bad | TypeError | The "options.readBigInts" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+run { changes: 1, lastInsertRowid: 1 }
+run { changes: 1, lastInsertRowid: 2 }
+run { changes: 1, lastInsertRowid: 3 }
+run { changes: 1, lastInsertRowid: 4 }
+run few { changes: 1, lastInsertRowid: 5 }
+too many | Error | column index out of range | ERR_SQLITE_ERROR 25 column index out of range
+big | TypeError | BigInt value is too large to bind. | ERR_INVALID_ARG_VALUE undefined undefined
+min { changes: 1, lastInsertRowid: 6 }
+fn | TypeError | Provided value cannot be bound to SQLite parameter 2. | ERR_INVALID_ARG_TYPE undefined undefined
+sym | TypeError | Provided value cannot be bound to SQLite parameter 2. | ERR_INVALID_ARG_TYPE undefined undefined
+obj | TypeError | Provided value cannot be bound to SQLite parameter 2. | ERR_INVALID_ARG_TYPE undefined undefined
+date ok { changes: 1, lastInsertRowid: 7 }
+arr ok { changes: 1, lastInsertRowid: 8 }
+all ok [
+  [Object: null prototype] {
+    a: 1,
+    b: 'héllo €😀',
+    c: 0,
+    d: Uint8Array(3) [ 1, 2, 3 ],
+    e: 5,
+    tb: 'text',
+    tc: 'real',
+    td: 'blob',
+    te: 'integer',
+    lb: 8
+  },
+  [Object: null prototype] {
+    a: 2,
+    b: null,
+    c: null,
+    d: Uint8Array(0) [],
+    e: 1,
+    tb: 'null',
+    tc: 'null',
+    td: 'blob',
+    te: 'integer',
+    lb: null
+  },
+  [Object: null prototype] {
+    a: 3,
+    b: '�x',
+    c: Infinity,
+    d: Uint8Array(1) [ 9 ],
+    e: 0,
+    tb: 'text',
+    tc: 'real',
+    td: 'blob',
+    te: 'integer',
+    lb: 2
+  },
+  [Object: null prototype] {
+    a: 4,
+    b: 'nul\x00in',
+    c: 1e+300,
+    d: Uint8Array(2) [ 2, 3 ],
+    e: Uint8Array(8) [
+      0, 0,   0,  0,
+      0, 0, 240, 63
+    ],
+    tb: 'text',
+    tc: 'real',
+    td: 'blob',
+    te: 'blob',
+    lb: 3
+  },
+  [Object: null prototype] {
+    a: 5,
+    b: 'few',
+    c: null,
+    d: null,
+    e: null,
+    tb: 'text',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: 3
+  },
+  [Object: null prototype] {
+    a: 6,
+    b: '-9223372036854775808',
+    c: null,
+    d: null,
+    e: null,
+    tb: 'text',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: 20
+  },
+  [Object: null prototype] {
+    a: 7,
+    b: null,
+    c: null,
+    d: null,
+    e: null,
+    tb: 'null',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: null
+  },
+  [Object: null prototype] {
+    a: 8,
+    b: null,
+    c: null,
+    d: null,
+    e: null,
+    tb: 'null',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: null
+  }
+]
+big all [
+  [Object: null prototype] {
+    a: 1n,
+    b: 'héllo €😀',
+    c: 0,
+    d: Uint8Array(3) [ 1, 2, 3 ],
+    e: 5n,
+    tb: 'text',
+    tc: 'real',
+    td: 'blob',
+    te: 'integer',
+    lb: 8n
+  },
+  [Object: null prototype] {
+    a: 2n,
+    b: null,
+    c: null,
+    d: Uint8Array(0) [],
+    e: 1n,
+    tb: 'null',
+    tc: 'null',
+    td: 'blob',
+    te: 'integer',
+    lb: null
+  },
+  [Object: null prototype] {
+    a: 3n,
+    b: '�x',
+    c: Infinity,
+    d: Uint8Array(1) [ 9 ],
+    e: 0n,
+    tb: 'text',
+    tc: 'real',
+    td: 'blob',
+    te: 'integer',
+    lb: 2n
+  },
+  [Object: null prototype] {
+    a: 4n,
+    b: 'nul\x00in',
+    c: 1e+300,
+    d: Uint8Array(2) [ 2, 3 ],
+    e: Uint8Array(8) [
+      0, 0,   0,  0,
+      0, 0, 240, 63
+    ],
+    tb: 'text',
+    tc: 'real',
+    td: 'blob',
+    te: 'blob',
+    lb: 3n
+  },
+  [Object: null prototype] {
+    a: 5n,
+    b: 'few',
+    c: null,
+    d: null,
+    e: null,
+    tb: 'text',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: 3n
+  },
+  [Object: null prototype] {
+    a: 6n,
+    b: '-9223372036854775808',
+    c: null,
+    d: null,
+    e: null,
+    tb: 'text',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: 20n
+  },
+  [Object: null prototype] {
+    a: 7n,
+    b: null,
+    c: null,
+    d: null,
+    e: null,
+    tb: 'null',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: null
+  },
+  [Object: null prototype] {
+    a: 8n,
+    b: null,
+    c: null,
+    d: null,
+    e: null,
+    tb: 'null',
+    tc: 'null',
+    td: 'null',
+    te: 'null',
+    lb: null
+  }
+]
+arrays [
+  1n,
+  'héllo €😀',
+  0,
+  Uint8Array(3) [ 1, 2, 3 ],
+  5n,
+  'text',
+  'real',
+  'blob',
+  'integer',
+  8n
+]
+cols [
+  [Object: null prototype] {
+    column: 'a',
+    database: 'main',
+    name: 'a',
+    table: 't',
+    type: 'INTEGER'
+  },
+  [Object: null prototype] {
+    column: 'b',
+    database: 'main',
+    name: 'b',
+    table: 't',
+    type: 'TEXT'
+  },
+  [Object: null prototype] {
+    column: 'c',
+    database: 'main',
+    name: 'c',
+    table: 't',
+    type: 'REAL'
+  },
+  [Object: null prototype] {
+    column: 'd',
+    database: 'main',
+    name: 'd',
+    table: 't',
+    type: 'BLOB'
+  },
+  [Object: null prototype] {
+    column: 'e',
+    database: 'main',
+    name: 'e',
+    table: 't',
+    type: null
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: 'tb',
+    table: null,
+    type: null
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: 'tc',
+    table: null,
+    type: null
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: 'td',
+    table: null,
+    type: null
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: 'te',
+    table: null,
+    type: null
+  },
+  [Object: null prototype] {
+    column: null,
+    database: null,
+    name: 'lb',
+    table: null,
+    type: null
+  }
+]
+srb | TypeError | The "readBigInts" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+sra | TypeError | The "returnArrays" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+sab | TypeError | The "allowBareNamedParameters" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+sau | TypeError | The "enabled" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+dup [Object: null prototype] { '0': 5, '1': 4, a: 3, b: 2 }
+dup [ 1, 2, 3, 4, 5 ]
+blobtext [Object: null prototype] { t: '�A�(' }
+changes { changes: 2, lastInsertRowid: 8 }
+returning [Object: null prototype] { a: 9, b: '1' }
+ddl get undefined
+oor | RangeError | Value is too large to be represented as a JavaScript number: 9007199254740993 | ERR_OUT_OF_RANGE undefined undefined
+oor all | RangeError | Value is too large to be represented as a JavaScript number: 9007199254740993 | ERR_OUT_OF_RANGE undefined undefined
+oor rowid | RangeError | Value is too large to be represented as a JavaScript number: 9223372036854775807 | ERR_OUT_OF_RANGE undefined undefined
+written [Object: null prototype] { n: 1 }
+unique | Error | UNIQUE constraint failed: u.a | ERR_SQLITE_ERROR 2067 constraint failed
+notnull | Error | NOT NULL constraint failed: u.a | ERR_SQLITE_ERROR 1299 constraint failed
+after { changes: 1, lastInsertRowid: 2 }
+syntax | Error | near "SELEC": syntax error | ERR_SQLITE_ERROR 1 SQL logic error
+notable | Error | no such table: nope | ERR_SQLITE_ERROR 1 SQL logic error
+fk | Error | FOREIGN KEY constraint failed | ERR_SQLITE_ERROR 787 constraint failed
+dqs | Error | no such column: "abc" - should this be a string literal in single-quotes? | ERR_SQLITE_ERROR 1 SQL logic error
+dqs on [Object: null prototype] { v: 'abc' }
+db opts [ 1n, 2.5 ]
+db opts [Object: null prototype] { a: 1n }
+files left: 

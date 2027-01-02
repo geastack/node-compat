@@ -1,0 +1,64 @@
+name | TypeError | The "name" argument must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+opts | TypeError | The "options" argument must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+cols | TypeError | The "options.columns" argument must be an array. | ERR_INVALID_ARG_TYPE undefined undefined
+cols | TypeError | The "options.columns" array must not be empty. | ERR_INVALID_ARG_VALUE undefined undefined
+rows | TypeError | The "options.rows" argument must be a function. | ERR_INVALID_ARG_TYPE undefined undefined
+col | TypeError | Each column in "options.columns" must be an object. | ERR_INVALID_ARG_TYPE undefined undefined
+col name | TypeError | The column "name" property must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+col type | TypeError | The column "type" property must be a string. | ERR_INVALID_ARG_TYPE undefined undefined
+col type | TypeError | The column "type" property must be one of 'INTEGER', 'TEXT', 'REAL', 'BLOB', or 'ANY'. | ERR_INVALID_ARG_VALUE undefined undefined
+hidden | TypeError | The column "hidden" property must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+direct | TypeError | The "options.directOnly" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+big | TypeError | The "options.useBigIntArguments" argument must be a boolean. | ERR_INVALID_ARG_TYPE undefined undefined
+simple [
+  [Object: null prototype] { id: 1, name: 'Alice' },
+  [Object: null prototype] { id: 2, name: 'Bob' }
+]
+eponymous [ [Object: null prototype] { rowid: 2, name: 'Bob' } ]
+arr [Object: null prototype] { s: 60 }
+empty []
+notiter | Error | The "options.rows" function must return an iterable object | ERR_SQLITE_ERROR 1 SQL logic error
+nonext | Error | The "options.rows" iterator must have a next() method | ERR_SQLITE_ERROR 1 SQL logic error
+badnext | Error | The "options.rows" iterator's next() method must return an object | ERR_SQLITE_ERROR 1 SQL logic error
+badrow [
+  [Object: null prototype] { v: null },
+  [Object: null prototype] { v: null }
+]
+throws | Error | rows threw | undefined undefined undefined
+midthrow | Error | mid | undefined undefined undefined
+badvalue | Error | Returned JavaScript value cannot be converted to a SQLite value | ERR_SQLITE_ERROR 1 SQL logic error
+fin [ 1, 4 ]
+series 4
+fin [ 2, null ]
+partial [
+  [Object: null prototype] { value: 2 },
+  [Object: null prototype] { value: 3 }
+]
+fin [ null, null ]
+limit [
+  [Object: null prototype] { value: 0 },
+  [Object: null prototype] { value: 1 }
+]
+fin [ 3, 3 ]
+hidden [ [Object: null prototype] { value: 3, start: 3, stop: 3 } ]
+row 5
+row 6
+fin [ 5, 9 ]
+fin [ 0, 1 ]
+fin [ 0, 2 ]
+join 5
+fin [ 1, 1 ]
+fin [ 2, 2 ]
+distinct [
+  [Object: null prototype] { value: 1 },
+  [Object: null prototype] { value: 2 }
+]
+big [Object: null prototype] { v: 'bigint' }
+direct | Error | unsafe use of virtual table "direct" | ERR_SQLITE_ERROR 1 SQL logic error
+quote [Object: null prototype] { 'a"b': 'q' }
+readonly | Error | table t1 may not be modified | ERR_SQLITE_ERROR 1 SQL logic error
+closer | Error | database cannot be closed while in a callback | ERR_INVALID_STATE undefined undefined
+finthrow | Error | cleanup | undefined undefined undefined
+fin [ 1, 9 ]
+closed | Error | database is not open | ERR_INVALID_STATE undefined undefined
+files left: 

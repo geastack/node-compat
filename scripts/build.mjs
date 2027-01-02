@@ -49,9 +49,10 @@ import os from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createRequire } from 'node:module'
 import { geatscNodePlugin } from '../plugin/index.mjs'
-import { resolveBuiltinModules, runtimeRootsForReachableGlobalNeeds } from './builtin-modules.mjs'
+import { builtinSpecifiers, resolveBuiltinModules, runtimeRootsForReachableGlobalNeeds } from './builtin-modules.mjs'
 import { chooseCompileJobs, chooseSplitLto, chooseTranslationUnits } from './build-shape.mjs'
 import { displayPathFrom } from './path-display.mjs'
+import { sqliteCompileFlags, sqliteEngineObject } from './sqlite-engine.mjs'
 import { compilerRoot as resolveCompilerRoot, compilerModuleUrl } from './resolve-compiler.mjs'
 import { compilerInputs, assertCompilerInputs } from './compiler-input.mjs'
 import {
@@ -393,7 +394,7 @@ const answeredPackages = () =>
   ])
 const whatwgGlobalNames = new Set(['Response', 'Request', 'Headers', 'URL', 'URLSearchParams', 'FormData'])
 const targetModulePathKeys = new Set([
-  ...[...builtinModules().keys()].flatMap((name) => [`node:${name}`, name]),
+  ...[...builtinModules().keys()].flatMap(builtinSpecifiers),
   ...answeredPackages().keys()
 ])
 
@@ -428,8 +429,7 @@ function writeProject() {
   for (const [name, file] of modules) {
     const relative = path.resolve(file)
     // Both spellings, because both are legal in Node and libraries use both.
-    paths[`node:${name}`] = [relative]
-    paths[name] = [relative]
+    for (const specifier of builtinSpecifiers(name)) paths[specifier] = [relative]
   }
   // After the builtins, so a package this target answers wins over a `node:`
   // module of the same name -- and only under its own specifier, never a
@@ -521,10 +521,7 @@ function writeProject() {
   const reachableGlobals = runtimeRootsForReachableGlobalNeeds({
     entryFiles: [entry],
     moduleOverrides: new Map([
-      ...[...builtinModules()].flatMap(([name, file]) => [
-        [`node:${name}`, file],
-        [name, file]
-      ]),
+      ...[...builtinModules()].flatMap(([name, file]) => builtinSpecifiers(name).map((specifier) => [specifier, file])),
       ...answeredPackages()
     ]),
     providers: [{ file: globalsFile, names: whatwgGlobalNames }],
@@ -1001,7 +998,7 @@ await buildExecutable(emittedUnits, displayPath)
 // or worse silently mis-read, by a unit compiled with a different language
 // dialect, optimization level or visibility -- with `-x c++-header` in place of
 // `-c`. `pch` on a compile phase is that PCH's `{ file, codegen }`.
-function cxxFlags({ phase, cxxIsClang, inputs, output, needsCrypto, needsZlib, needsBrotli, needsZstd = false, pch = null }) {
+function cxxFlags({ phase, cxxIsClang, inputs, output, needsCrypto, needsZlib, needsBrotli, needsZstd = false, needsSqlite = false, pch = null }) {
   const compiling = phase !== 'link'
   const linking = phase === 'all' || phase === 'link'
   const runtimeDir = path.join(repo, 'runtime')
@@ -1121,6 +1118,7 @@ function cxxFlags({ phase, cxxIsClang, inputs, output, needsCrypto, needsZlib, n
     ...(compiling && needsZlib && windowsLibraries() ? [`-I${path.join(windowsLibraries(), 'include')}`] : []),
     ...(compiling && needsBrotli ? brotliIncludeFlags() : []),
     ...(compiling && needsZstd ? zstdIncludeFlags() : []),
+    ...(compiling && needsSqlite ? sqliteCompileFlags() : []),
     // Escape hatch for one-off builds that need a flag the pipeline does not
     // model -- `-g` for a profile or an allocation census, `-fsanitize=...` for
     // a leak hunt. Whitespace-separated, appended last so it can override an
@@ -1188,6 +1186,7 @@ function cxxFlags({ phase, cxxIsClang, inputs, output, needsCrypto, needsZlib, n
     ...(linking && needsZlib ? zlibLinkFlags() : []),
     ...(linking && needsBrotli ? brotliLinkFlags() : []),
     ...(linking && needsZstd ? zstdLinkFlags() : []),
+    ...(linking && needsSqlite && process.platform === 'linux' ? ['-ldl', '-lm'] : []),
     '-o',
     output
   ]
@@ -1862,12 +1861,13 @@ async function linkUnits(units, displayPath, exePath) {
   const needsZlib = units.some((unit) => unit.source.includes('#include "gea_node_zlib.hpp"'))
   const needsBrotli = units.some((unit) => unit.source.includes('#include "gea_node_brotli.hpp"'))
   const needsZstd = units.some((unit) => unit.source.includes('#include "gea_node_zstd.hpp"'))
+  const needsSqlite = units.some((unit) => unit.source.includes('#include "gea_node_sqlite.hpp"'))
   // The C++ compiler is the caller's; the default is clang++, which is what the
   // published benchmarks were built with (clang 18 on the Ubuntu bench host;
   // g++ 13 there is 4-10% slower on the same emitted source).
   const cxx = process.env.CXX ?? 'clang++'
   const cxxIsClang = /clang/.test(path.basename(cxx)) || (!/g\+\+|gcc/.test(path.basename(cxx)) && process.platform === 'darwin')
-  const common = { cxxIsClang, needsCrypto, needsZlib, needsBrotli, needsZstd }
+  const common = { cxxIsClang, needsCrypto, needsZlib, needsBrotli, needsZstd, needsSqlite }
   if (units.length > 1 && optimize && process.env.GEA_LTO === undefined && !process.env.GEA_PGO_GENERATE && !process.env.GEA_PGO_USE) {
     const ltoChoice = chooseSplitLto({
       emittedBytes: units.reduce((total, unit) => total + unit.source.length, 0),
@@ -1895,6 +1895,8 @@ async function linkUnits(units, displayPath, exePath) {
     })
     process.exit(2)
   }
+
+  const sqliteEngine = needsSqlite ? sqliteEngineObject(cxx) : null
 
   let linkInputs = sources
   let unitCompiles
@@ -1990,10 +1992,14 @@ async function linkUnits(units, displayPath, exePath) {
     if (pchReport?.ok && pchReport.codegen) linkInputs.push(prefix.object)
   }
 
+  const engine = await sqliteEngine
+  if (engine && !engine.ok) fail(engine.stderr)
+  if (engine && !engine.cached) console.error(`[build] compiled SQLite into ${engine.object}`)
+
   const flags = cxxFlags({
     ...common,
     phase: sources.length > 1 ? 'link' : 'all',
-    inputs: linkInputs,
+    inputs: engine ? [...linkInputs, engine.object] : linkInputs,
     output: exePath
   })
   if (verbose) console.error(`[build] ${cxx} ${flags.join(' ')}`)
