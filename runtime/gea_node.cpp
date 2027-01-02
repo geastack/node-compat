@@ -536,10 +536,11 @@ inline std::atomic<std::uint64_t> g_chunk_table[kChunkTableSize];
 
 // POD, zero-initialized — safe to touch during static initialization.
 //
-// Plain statics under GEA_RUNTIME_SINGLE_THREADED (the reactor build): every
+// Plain statics under GEA_RUNTIME_SINGLE_THREADED (the reactor build) unless
+// GEA_RUNTIME_PARALLEL starts region workers, which allocate too: every
 // `thread_local` read on macOS is a `_tlv_get_addr` call, and `release` made
 // one per free even with the pool off, just to read the one-entry cache.
-#if defined(GEA_RUNTIME_SINGLE_THREADED) && GEA_RUNTIME_SINGLE_THREADED
+#if defined(GEA_RUNTIME_SINGLE_THREADED) && GEA_RUNTIME_SINGLE_THREADED && !(defined(GEA_RUNTIME_PARALLEL) && GEA_RUNTIME_PARALLEL)
 #define GEA_NODE_ALLOC_THREAD_LOCAL
 #else
 #define GEA_NODE_ALLOC_THREAD_LOCAL thread_local
@@ -554,7 +555,7 @@ inline GEA_NODE_ALLOC_THREAD_LOCAL bool g_unpooled[kClassCount];
 // Set once the first chunk is registered. While it is clear no block can be
 // a pool block, so `release` is a bare `free` -- the whole story with the
 // pool off (see `poolDisabled`).
-inline bool g_any_chunk = false;
+inline std::atomic<bool> g_any_chunk{false};
 
 /**
  * Per-size-class allocation census, printed at exit under `GEA_ALLOC_CENSUS=1`.
@@ -824,7 +825,7 @@ inline void release(void *ptr) noexcept;
  */
 #ifdef __APPLE__
 inline std::size_t poolBlockSize(const void *ptr) {
-  if (!g_any_chunk || ptr == nullptr) return 0;
+  if (!g_any_chunk.load(std::memory_order_relaxed) || ptr == nullptr) return 0;
   const std::uintptr_t base = reinterpret_cast<std::uintptr_t>(ptr) & ~(kChunkSize - 1);
   const std::size_t klass = lookupChunkClass(base);
   return klass == 0 ? 0 : klass * kGranule;
@@ -938,7 +939,7 @@ inline void *allocate(std::size_t size) noexcept {
       void *chunk = mapChunk();
       if (chunk && registerChunk(reinterpret_cast<std::uintptr_t>(chunk), klass)) {
         registerPoolZone();
-        g_any_chunk = true;
+        g_any_chunk.store(true, std::memory_order_relaxed);
         bump = static_cast<char *>(chunk);
         end = bump + kChunkSize;
       } else {
@@ -964,7 +965,7 @@ inline GEA_NODE_ALLOC_THREAD_LOCAL std::size_t g_last_chunk_class;
 
 inline void release(void *ptr) noexcept {
   if (!ptr) return;
-  if (!g_any_chunk) {
+  if (!g_any_chunk.load(std::memory_order_relaxed)) {
     std::free(ptr);
     return;
   }
