@@ -2860,6 +2860,7 @@ public:
   virtual std::string peerName() const = 0;
   /** Run the request `HandlerDispatchGate` parked on this connection. */
   virtual void dispatchDeferred() = 0;
+  virtual void handlerRejected(std::uint64_t request) = 0;
 };
 
 // Request handlers never nest.
@@ -3030,6 +3031,15 @@ inline bool headerValueHasToken(std::string_view value, const char *token) {
   return false;
 }
 
+inline void reportHandlerFailure(const std::exception_ptr &reason) {
+  try {
+    std::rethrow_exception(reason);
+  } catch (...) {
+    std::fflush(stdout);
+    if (gea::detail::describeUncaught != nullptr) gea::detail::describeUncaught();
+  }
+}
+
 template <typename Responder>
 class HttpServer;  // forward
 
@@ -3097,6 +3107,7 @@ public:
     // by a fresh allocation, so the saving was paid for with an allocate/free
     // pair per response. A few hundred bytes of memcpy is cheaper than that.
     headMark_ = std::string::npos;
+    responseStarted_ = true;
     outbuf_.append(data);
     // Streaming writes issued outside the reactor pass (async handlers,
     // timers) flush eagerly; writes during dispatch batch into the pass flush.
@@ -3105,6 +3116,7 @@ public:
 
   void enqueueResponseParts(std::string_view head, std::string_view body) override {
     headMark_ = std::string::npos;
+    responseStarted_ = true;
     outbuf_.append(head);
     outbuf_.append(body);
     if (!processing_) flushAndMaybeClose();
@@ -3220,6 +3232,7 @@ public:
 
   void enqueueFinalChunk(std::string_view data) override {
     headMark_ = std::string::npos;
+    responseStarted_ = true;
     if (!data.empty()) {
       char digits[24];
       const auto converted = std::to_chars(digits, digits + sizeof(digits), data.size(), 16);
@@ -3545,30 +3558,49 @@ private:
     // `gea::Value`. Each arm reads its own runtime's answer; `handlerThrew`
     // then says the same thing to the same recovery below.
     bool handlerThrew = false;
+    responseStarted_ = false;
+    ++requestCount_;
+#if defined(GEA_RUNTIME_DISCARDED_REJECTIONS)
+    const gea::detail::DiscardedRejectionScope rejections([id = id_, request = requestCount_](const std::exception_ptr &reason) {
+      reportHandlerFailure(reason);
+      const auto found = connectionRegistry().find(id);
+      if (found != connectionRegistry().end()) found->second->handlerRejected(request);
+    });
+#endif
     try {
       server_.responder()(static_cast<double>(id_), flags, std::move(method_), std::move(target_),
                           std::move(version_), std::move(rawHead_), std::move(body_));
     } catch (...) {
       handlerThrew = true;
+      reportHandlerFailure(std::current_exception());
     }
     method_.clear();
     target_.clear();
     version_.clear();
     rawHead_.clear();
     body_.clear();
-    if (handlerThrew) {
-      if (busy_) {
-        // A header block the handler committed but never released (it threw
-        // between `writeHead` and the first body write) is still sitting at
-        // the tail of the buffer. It was never the response; the 500 is.
-        if (headMark_ != std::string::npos && headMark_ >= outsent_ && headMark_ <= outbuf_.size()) outbuf_.resize(headMark_);
-        enqueueResponseBytes(
-            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        busy_ = false;
-        closing_ = true;
-      }
-    }
+    if (handlerThrew) failCurrentRequest();
     if (busy_ && peerClosed_) closing_ = true;  // half-closed peer: finish this response, take no more
+  }
+
+  void handlerRejected(std::uint64_t request) override {
+    if (request != requestCount_ || !busy_) return;
+    failCurrentRequest();
+    if (!processing_) flushAndMaybeClose();
+  }
+
+  void failCurrentRequest() {
+    if (!busy_) return;
+    if (!responseStarted_) {
+      // A header block the handler committed but never released (it threw
+      // between `writeHead` and the first body write) is still sitting at
+      // the tail of the buffer. It was never the response; the 500 is.
+      if (headMark_ != std::string::npos && headMark_ >= outsent_ && headMark_ <= outbuf_.size()) outbuf_.resize(headMark_);
+      headMark_ = std::string::npos;
+      outbuf_.append("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    }
+    busy_ = false;
+    closing_ = true;
   }
 
   bool flush() {
@@ -3576,6 +3608,7 @@ private:
       const platform::ssize n = platform::sendBytes(socket_.fd(), outbuf_.data() + outsent_, outbuf_.size() - outsent_);
       if (n > 0) {
         outsent_ += static_cast<std::size_t>(n);
+        if (headMark_ != std::string::npos && outsent_ > headMark_) responseStarted_ = true;
         continue;
       }
       if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return true;  // retry on writable
@@ -3614,6 +3647,8 @@ private:
   bool peerClosed_ = false;   // read side saw EOF
   bool processing_ = false;   // inside the reactor's processInput pass
   bool firstRequest_ = true;
+  bool responseStarted_ = false;
+  std::uint64_t requestCount_ = 0;
   bool deferred_ = false;     // parked in `HandlerDispatchGate` with a parsed request
 
   // The header block being serialized by `headBegin`/`headField`/`headEnd`.
